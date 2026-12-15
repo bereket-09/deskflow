@@ -1,0 +1,41 @@
+{
+  "command_k": {
+    "empty_state": {
+      "search": {
+        "title": "No results found"
+      }
+    }
+  },
+  "sidebar": {
+    "more": "More",
+    "hide": "Hide",
+    "stickies": "Stickies",
+    "your_work": "Your work",
+    "projects": "Projects",
+    "pages": "Pages",
+    "new_work_item": "New work item",
+    "home": "Home",
+    "inbox": "Inbox",
+    "workspace": "Workspace",
+    "views": "Views",
+    "analytics": "Analytics",
+    "work_items": "Work items",
+    "cycles": "Cycles",
+    "board": "Board",
+    "backlog": "Backlog",
+    "agile_reports": "Reports",
+    "modules": "Modules",
+    "intake": "Intake",
+    "drafts": "Drafts",
+    "favorites": "Favorites",
+    "pro": "Pro",
+    "upgrade": "Upgrade",
+    "pi_chat": "Deskflow AI",
+    "epics": "Epics",
+    "releases": "Releases",
+    "updates": "Updates",
+    "upgrade_plan": "Upgrade plan",
+    "plane_pro": "Deskflow Pro",
+    "business": "Business"
+  }
+}

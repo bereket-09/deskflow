@@ -1,0 +1,49 @@
+# Latest migration of every Plane app. `python manage.py makemigrations` rewrites
+# this file; never edit it by hand.
+#
+# A merge conflict here means another PR added a migration to the same app first:
+# merge preview, delete your migration, and run makemigrations again.
+
+agile: 0003_list_sections
+
+audit: 0001_initial
+
+automation: 0001_initial
+
+branding: 0002_brand_looks
+
+checklists: 0001_initial
+
+customreports: 0002_report_schedules
+
+db: 0125_reset_project_deploy_board_identity
+
+initiatives: 0001_initial
+
+jql: 0001_initial
+
+license: 0006_instance_is_current_version_deprecated
+
+planning: 0001_initial
+
+recurring: 0001_initial
+
+roles: 0003_gac2
+
+slackbridge: 0001_initial
+
+statuspage: 0003_subscriber_components
+
+support: 0007_incident_resolved_merge_record
+
+teams: 0001_initial
+
+templates: 0001_initial
+
+timetracking: 0001_initial
+
+vcs: 0001_initial
+
+workflows: 0002_approvals
+
+workitems: 0003_release_notes

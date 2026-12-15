@@ -1,0 +1,282 @@
+/**
+ * Copyright (c) 2023-present Plane Software, Inc. and contributors
+ * SPDX-License-Identifier: AGPL-3.0-only
+ * See the LICENSE file for details.
+ */
+
+import { useMemo } from "react";
+import { observer } from "mobx-react";
+// plane imports
+import { EUserPermissions, EUserPermissionsLevel } from "@plane/constants";
+import { useTranslation } from "@plane/i18n";
+import { setPromiseToast, setToast } from "@plane/blocks/toast";
+import type { TIssue } from "@plane/types";
+import { EIssuesStoreType } from "@plane/types";
+// assets
+import emptyIssue from "@/app/assets/empty-state/issue.svg?url";
+// components
+import { EmptyState } from "@/components/common/empty-state";
+// hooks
+import { useAppTheme } from "@/hooks/store/use-app-theme";
+import { useRolePermissions } from "@/hooks/use-role-permissions";
+import { useIssueDetail } from "@/hooks/store/use-issue-detail";
+import { useIssues } from "@/hooks/store/use-issues";
+import { useUser, useUserPermissions } from "@/hooks/store/user";
+import { useAppRouter } from "@/hooks/use-app-router";
+// local components
+import { IssuePeekOverview } from "../peek-overview";
+import { IssueMainContent } from "./main-content";
+import { IssueDetailsSidebar } from "./sidebar";
+
+export type TIssueOperations = {
+  fetch: (workspaceSlug: string, projectId: string, issueId: string, loader?: boolean) => Promise<void>;
+  update: (workspaceSlug: string, projectId: string, issueId: string, data: Partial<TIssue>) => Promise<void>;
+  remove: (workspaceSlug: string, projectId: string, issueId: string) => Promise<void>;
+  archive?: (workspaceSlug: string, projectId: string, issueId: string) => Promise<void>;
+  restore?: (workspaceSlug: string, projectId: string, issueId: string) => Promise<void>;
+  addCycleToIssue?: (workspaceSlug: string, projectId: string, cycleId: string, issueId: string) => Promise<void>;
+  addIssueToCycle?: (workspaceSlug: string, projectId: string, cycleId: string, issueIds: string[]) => Promise<void>;
+  removeIssueFromCycle?: (workspaceSlug: string, projectId: string, cycleId: string, issueId: string) => Promise<void>;
+  removeIssueFromModule?: (
+    workspaceSlug: string,
+    projectId: string,
+    moduleId: string,
+    issueId: string
+  ) => Promise<void>;
+  changeModulesInIssue?: (
+    workspaceSlug: string,
+    projectId: string,
+    issueId: string,
+    addModuleIds: string[],
+    removeModuleIds: string[]
+  ) => Promise<void>;
+};
+
+export type TIssueDetailRoot = {
+  workspaceSlug: string;
+  projectId: string;
+  issueId: string;
+  is_archived?: boolean;
+};
+
+export const IssueDetailRoot = observer(function IssueDetailRoot(props: TIssueDetailRoot) {
+  const { t } = useTranslation();
+  const { workspaceSlug, projectId, issueId, is_archived = false } = props;
+  // router
+  const router = useAppRouter();
+  // hooks
+  const {
+    issue: { getIssueById },
+    fetchIssue,
+    updateIssue,
+    removeIssue,
+    archiveIssue,
+    addCycleToIssue,
+    addIssueToCycle,
+    removeIssueFromCycle,
+    changeModulesInIssue,
+    removeIssueFromModule,
+  } = useIssueDetail();
+  const {
+    issues: { removeIssue: removeArchivedIssue },
+  } = useIssues(EIssuesStoreType.ARCHIVED);
+  const { allowPermissions } = useUserPermissions();
+  const { data: currentUser } = useUser();
+  const currentUserId = currentUser?.id;
+  const { issueDetailSidebarCollapsed } = useAppTheme();
+
+  const issueOperations: TIssueOperations = useMemo(
+    () => ({
+      fetch: async (slug: string, pid: string, itemId: string) => {
+        try {
+          await fetchIssue(slug, pid, itemId);
+        } catch (error) {
+          console.error("Error fetching the parent issue:", error);
+        }
+      },
+      update: async (slug: string, pid: string, itemId: string, data: Partial<TIssue>) => {
+        try {
+          await updateIssue(slug, pid, itemId, data);
+        } catch (error) {
+          console.log("Error in updating issue:", error);
+          setToast({
+            title: t("common.error.label"),
+            type: "error",
+            message: t("entity.update.failed", { entity: t("issue.label") }),
+          });
+        }
+      },
+      remove: async (slug: string, pid: string, itemId: string) => {
+        try {
+          if (is_archived) await removeArchivedIssue(slug, pid, itemId);
+          else await removeIssue(slug, pid, itemId);
+          setToast({
+            title: t("common.success"),
+            type: "success",
+            message: t("entity.delete.success", { entity: t("issue.label") }),
+          });
+        } catch (error) {
+          console.log("Error in deleting issue:", error);
+          setToast({
+            title: t("common.error.label"),
+            type: "error",
+            message: t("entity.delete.failed", { entity: t("issue.label") }),
+          });
+        }
+      },
+      archive: async (slug: string, pid: string, itemId: string) => {
+        try {
+          await archiveIssue(slug, pid, itemId);
+        } catch (error) {
+          console.log("Error in archiving issue:", error);
+        }
+      },
+      addCycleToIssue: async (slug: string, pid: string, cycleId: string, itemId: string) => {
+        try {
+          await addCycleToIssue(slug, pid, cycleId, itemId);
+        } catch (_error) {
+          setToast({
+            type: "error",
+            title: t("common.error.label"),
+            message: t("issue.add.cycle.failed"),
+          });
+        }
+      },
+      addIssueToCycle: async (slug: string, pid: string, cycleId: string, issueIds: string[]) => {
+        try {
+          await addIssueToCycle(slug, pid, cycleId, issueIds);
+        } catch (_error) {
+          setToast({
+            type: "error",
+            title: t("common.error.label"),
+            message: t("issue.add.cycle.failed"),
+          });
+        }
+      },
+      removeIssueFromCycle: async (slug: string, pid: string, cycleId: string, itemId: string) => {
+        try {
+          const removeFromCyclePromise = removeIssueFromCycle(slug, pid, cycleId, itemId);
+          setPromiseToast(removeFromCyclePromise, {
+            loading: t("issue.remove.cycle.loading"),
+            success: {
+              title: t("common.success"),
+              message: () => t("issue.remove.cycle.success"),
+            },
+            error: {
+              title: t("common.error.label"),
+              message: () => t("issue.remove.cycle.failed"),
+            },
+          });
+          await removeFromCyclePromise;
+        } catch (error) {
+          console.log("Error in removing issue from cycle:", error);
+        }
+      },
+      removeIssueFromModule: async (slug: string, pid: string, moduleId: string, itemId: string) => {
+        try {
+          const removeFromModulePromise = removeIssueFromModule(slug, pid, moduleId, itemId);
+          setPromiseToast(removeFromModulePromise, {
+            loading: t("issue.remove.module.loading"),
+            success: {
+              title: t("common.success"),
+              message: () => t("issue.remove.module.success"),
+            },
+            error: {
+              title: t("common.error.label"),
+              message: () => t("issue.remove.module.failed"),
+            },
+          });
+          await removeFromModulePromise;
+        } catch (error) {
+          console.log("Error in removing issue from module:", error);
+        }
+      },
+      changeModulesInIssue: async (
+        slug: string,
+        pid: string,
+        itemId: string,
+        addModuleIds: string[],
+        removeModuleIds: string[]
+      ) => {
+        const promise = await changeModulesInIssue(slug, pid, itemId, addModuleIds, removeModuleIds);
+        return promise;
+      },
+    }),
+    [
+      is_archived,
+      fetchIssue,
+      updateIssue,
+      removeIssue,
+      archiveIssue,
+      removeArchivedIssue,
+      addIssueToCycle,
+      addCycleToIssue,
+      removeIssueFromCycle,
+      changeModulesInIssue,
+      removeIssueFromModule,
+      t,
+    ]
+  );
+
+  // issue details
+  const issue = getIssueById(issueId);
+  // checking if issue is editable, based on user role
+  const roleCanEditAll = useRolePermissions(workspaceSlug?.toString(), projectId?.toString()).can("edit_any_item");
+  const roleIssue = getIssueById(issueId);
+  const ownsItem =
+    !!currentUserId &&
+    (roleIssue?.created_by === currentUserId || (roleIssue?.assignee_ids ?? []).includes(currentUserId));
+  // fork: a custom role without "edit any item" may only edit items assigned to or created by them (server enforces it)
+  const isEditable =
+    allowPermissions(
+      [EUserPermissions.ADMIN, EUserPermissions.MEMBER],
+      EUserPermissionsLevel.PROJECT,
+      workspaceSlug,
+      projectId
+    ) &&
+    (roleCanEditAll || ownsItem);
+
+  return (
+    <>
+      {!issue ? (
+        <EmptyState
+          image={emptyIssue}
+          title={t("issue.empty_state.issue_detail.title")}
+          description={t("issue.empty_state.issue_detail.description")}
+          primaryButton={{
+            text: t("issue.empty_state.issue_detail.primary_button.text"),
+            onClick: () => router.push(`/${workspaceSlug}/projects/${projectId}/issues`),
+          }}
+        />
+      ) : (
+        <div className="relative flex h-full w-full overflow-hidden">
+          <div className="h-full min-w-0 flex-1 overflow-y-auto px-10 py-6">
+            <IssueMainContent
+              workspaceSlug={workspaceSlug}
+              projectId={projectId}
+              issueId={issueId}
+              issueOperations={issueOperations}
+              isEditable={isEditable}
+              isArchived={is_archived}
+            />
+          </div>
+          <div
+            className="fixed right-0 z-[5] h-full w-full min-w-[300px] shrink-0 border-l border-subtle bg-surface-1 sm:w-1/2 md:relative md:w-80 xl:w-[380px]"
+            style={issueDetailSidebarCollapsed ? { right: "-100vw" } : {}}
+          >
+            <IssueDetailsSidebar
+              workspaceSlug={workspaceSlug}
+              projectId={projectId}
+              issueId={issueId}
+              issueOperations={issueOperations}
+              isEditable={!is_archived && isEditable}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* peek overview */}
+      <IssuePeekOverview />
+    </>
+  );
+});
