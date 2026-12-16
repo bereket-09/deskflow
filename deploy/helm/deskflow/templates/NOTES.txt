@@ -1,0 +1,17 @@
+Deskflow {{ .Chart.AppVersion }} is installing as release "{{ .Release.Name }}".
+
+1. Wait for the migration job and the API:
+     kubectl -n {{ .Release.Namespace }} get job,pods -l app.kubernetes.io/instance={{ .Release.Name }}
+
+2. Open {{ .Values.scheme }}://{{ .Values.host }}/god-mode/ to set up the instance admin, then
+   {{ .Values.scheme }}://{{ .Values.host }}/ to create your first workspace.
+{{- if or .Values.postgresql.enabled .Values.redis.enabled .Values.rabbitmq.enabled .Values.minio.enabled }}
+
+Note: bundled backing services are on ({{ if .Values.postgresql.enabled }}postgresql {{ end }}{{ if .Values.redis.enabled }}redis {{ end }}{{ if .Values.rabbitmq.enabled }}rabbitmq {{ end }}{{ if .Values.minio.enabled }}minio{{ end }}).
+They suit a trial or a small team. For production use managed services; see the chart README.
+{{- end }}
+{{- if not .Values.secrets.existingSecret }}
+
+Generated passwords and keys are in Secret {{ include "deskflow.secretName" . }}. It is kept on
+uninstall (helm.sh/resource-policy: keep) so a reinstall reuses the same database password.
+{{- end }}

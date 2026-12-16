@@ -1,0 +1,224 @@
+# Deskflow Helm values. Every key is documented; see README.md next to this file for a walkthrough.
+
+# -- Public hostname users open, for example deskflow.example.com (no scheme, no path). Required.
+host: ""
+# -- "https" when TLS ends at the ingress or a load balancer in front of it.
+scheme: https
+
+image:
+  # -- Registry and namespace your images were pushed to, for example ghcr.io/your-org. No trailing slash.
+  registry: ""
+  # -- Tag used for every Deskflow image unless a component sets its own. Defaults to the chart appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+  # -- Names of image pull secrets in the release namespace.
+  pullSecrets: []
+
+# -- Pod-level security context applied to every Deskflow pod.
+podSecurityContext: {}
+# -- Container-level security context applied to every Deskflow container.
+securityContext:
+  allowPrivilegeEscalation: false
+
+# Settings shared by the API, workers and the migration job (non-secret).
+config:
+  # -- Uploads larger than this many bytes are refused.
+  fileSizeLimit: 5242880
+  # -- Gunicorn workers per API pod.
+  gunicornWorkers: 2
+  # -- Proxies in front of the API that append to X-Forwarded-For (the ingress controller is one; add one per
+  #    load balancer in front of it). Rate limits use the client address this points at.
+  numProxies: 1
+  # -- Your company's e-mail domains, comma separated; people from these domains count as staff.
+  staffEmailDomains: ""
+  # -- Days before soft-deleted items are removed for good.
+  hardDeleteAfterDays: 60
+  # -- Extra environment variables for the API, workers and migration job: { NAME: value }.
+  extraEnv: {}
+
+secrets:
+  # -- Use an existing Secret instead of the one this chart makes. It must hold every key listed in README.md.
+  existingSecret: ""
+  # -- Django SECRET_KEY. Leave empty to generate one on install; it is kept on upgrade.
+  secretKey: ""
+  # -- Shared secret between the API and the live (real-time editing) server. Generated when empty.
+  liveServerSecretKey: ""
+
+# Deskflow components. All share the image settings above.
+web:
+  # -- Image name under image.registry.
+  repository: deskflow-web
+  tag: ""
+  replicas: 2
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { memory: 256Mi }
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+admin:
+  repository: deskflow-admin
+  tag: ""
+  replicas: 1
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 512Mi }
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+space:
+  repository: deskflow-space
+  tag: ""
+  replicas: 1
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 512Mi }
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+live:
+  repository: deskflow-live
+  tag: ""
+  replicas: 1
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 1Gi }
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+api:
+  repository: deskflow-backend
+  tag: ""
+  replicas: 2
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { memory: 2Gi }
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+worker:
+  # The worker, beat and migration job run the API image with a different command.
+  replicas: 1
+  resources:
+    requests: { cpu: 100m, memory: 512Mi }
+    limits: { memory: 2Gi }
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+beat:
+  # Always exactly one replica: two schedulers would run every periodic task twice.
+  resources:
+    requests: { cpu: 50m, memory: 256Mi }
+    limits: { memory: 512Mi }
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+migrate:
+  # -- Seconds to keep a finished migration Job before Kubernetes removes it.
+  ttlSecondsAfterFinished: 3600
+  backoffLimit: 3
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 1Gi }
+
+# -- Keep at least this many pods of each multi-replica component up during node drains (0 turns PDBs off).
+podDisruptionBudget:
+  minAvailable: 1
+
+ingress:
+  enabled: true
+  # -- IngressClass, for example nginx or traefik.
+  className: ""
+  # -- Ingress annotations. For ingress-nginx, raise the body size to match config.fileSizeLimit, for example
+  #    nginx.ingress.kubernetes.io/proxy-body-size: "10m". For cert-manager add cert-manager.io/cluster-issuer.
+  annotations: {}
+  tls:
+    # -- Serve the host over TLS from this Secret (cert-manager fills it when its annotation is set).
+    enabled: true
+    secretName: ""
+
+# Bundled backing services. Fine for a trial or a small team; for production use managed services
+# and point the external* blocks at them (see README.md).
+postgresql:
+  # -- Run Postgres in the cluster. Turn off and fill externalDatabase to use a managed database.
+  enabled: true
+  image: postgres:15.7-alpine
+  database: deskflow
+  username: deskflow
+  # -- Generated when empty; kept on upgrade.
+  password: ""
+  storage: 20Gi
+  storageClass: ""
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { memory: 2Gi }
+
+externalDatabase:
+  # -- Full URL, for example postgresql://user:pass@host:5432/deskflow?sslmode=require. Wins over the fields below.
+  url: ""
+  host: ""
+  port: 5432
+  database: deskflow
+  username: deskflow
+  password: ""
+
+redis:
+  enabled: true
+  image: valkey/valkey:7.2.11-alpine
+  storage: 2Gi
+  storageClass: ""
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 512Mi }
+
+externalRedis:
+  # -- For example redis://host:6379/0 or rediss://... for TLS.
+  url: ""
+
+rabbitmq:
+  enabled: true
+  image: rabbitmq:3.13.6-management-alpine
+  username: deskflow
+  # -- Generated when empty; kept on upgrade.
+  password: ""
+  vhost: deskflow
+  storage: 2Gi
+  storageClass: ""
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 1Gi }
+
+externalRabbitmq:
+  host: ""
+  port: 5672
+  username: ""
+  password: ""
+  vhost: "/"
+
+minio:
+  # -- Run MinIO-compatible storage in the cluster for uploads. Turn off and fill s3 to use a real bucket.
+  enabled: true
+  image: docker.io/pgsty/silo:RELEASE.2026-09-16T00-00-00Z
+  # -- Generated when empty; kept on upgrade.
+  accessKey: ""
+  secretKey: ""
+  storage: 20Gi
+  storageClass: ""
+  resources:
+    requests: { cpu: 50m, memory: 256Mi }
+    limits: { memory: 1Gi }
+
+s3:
+  bucket: uploads
+  region: us-east-1
+  # -- Custom endpoint for S3-compatible storage; leave empty for AWS.
+  endpoint: ""
+  accessKeyId: ""
+  secretAccessKey: ""

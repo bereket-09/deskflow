@@ -1,0 +1,44 @@
+{{- /*
+Migrations run as a plain Job, one per release revision, not as a Helm hook: a pre-install hook would
+wait forever for a bundled Postgres that Helm only creates after hooks finish. The API and workers wait
+for migrations themselves (wait_for_migrations), so ordering is still safe.
+*/ -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "deskflow.fullname" . }}-migrate-{{ .Release.Revision }}
+  labels:
+    {{- include "deskflow.labels" . | nindent 4 }}
+    app.kubernetes.io/component: migrate
+spec:
+  backoffLimit: {{ .Values.migrate.backoffLimit }}
+  ttlSecondsAfterFinished: {{ .Values.migrate.ttlSecondsAfterFinished }}
+  template:
+    metadata:
+      labels:
+        {{- include "deskflow.selector" (dict "ctx" $ "component" "migrate") | nindent 8 }}
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- range . }}
+        - name: {{ . }}
+        {{- end }}
+      {{- end }}
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: migrate
+          image: {{ include "deskflow.image" (dict "ctx" $ "c" .Values.api) }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          command: ["./bin/docker-entrypoint-migrator.sh"]
+          {{- include "deskflow.apiEnv" . | nindent 10 }}
+          resources:
+            {{- toYaml .Values.migrate.resources | nindent 12 }}

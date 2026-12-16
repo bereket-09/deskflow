@@ -1,0 +1,48 @@
+{{- if .Values.ingress.enabled }}
+{{- $fullname := include "deskflow.fullname" . -}}
+{{- /* Same routes as apps/proxy/Caddyfile.ce; longer prefixes first for controllers that need it. */ -}}
+{{- $routes := list
+  (dict "path" "/spaces" "svc" "space" "port" 3000)
+  (dict "path" "/god-mode" "svc" "admin" "port" 3000)
+  (dict "path" "/live" "svc" "live" "port" 3000)
+  (dict "path" "/api" "svc" "api" "port" 8000)
+  (dict "path" "/auth" "svc" "api" "port" 8000)
+  (dict "path" "/static" "svc" "api" "port" 8000)
+-}}
+{{- if .Values.minio.enabled }}
+{{- $routes = append $routes (dict "path" (printf "/%s" .Values.s3.bucket) "svc" "minio" "port" 9000) }}
+{{- end }}
+{{- $routes = append $routes (dict "path" "/" "svc" "web" "port" 3000) }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $fullname }}
+  labels:
+    {{- include "deskflow.labels" . | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- if .Values.ingress.tls.enabled }}
+  tls:
+    - hosts: [{{ .Values.host | quote }}]
+      secretName: {{ .Values.ingress.tls.secretName | default (printf "%s-tls" $fullname) }}
+  {{- end }}
+  rules:
+    - host: {{ required "host is required" .Values.host | quote }}
+      http:
+        paths:
+          {{- range $routes }}
+          - path: {{ .path }}
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $fullname }}-{{ .svc }}
+                port:
+                  number: {{ .port }}
+          {{- end }}
+{{- end }}

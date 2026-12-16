@@ -19,19 +19,17 @@ Checklist before going live:
 - Postgres/Redis/RabbitMQ/MinIO ports must not be published to the internet (only 80/443 on Caddy).
 - Do not seed or load-test against production data; use `tools/loadtest/README.md` on a copy.
 
-## Helm / Kubernetes (skeleton, not built yet)
+## Helm / Kubernetes
 
-Map the compose services one to one:
+The chart is in [`deploy/helm/deskflow`](../../deploy/helm/deskflow); its README covers building the images, installing,
+managed services and security headers. How the compose services map:
 
-| Compose service | Kubernetes object | Notes |
-| --- | --- | --- |
-| api, worker, beat-worker, migrator | Deployment x3 + Job (pre-upgrade hook) | same image, different `command`; beat must run with exactly 1 replica |
-| web, admin, space, live | Deployment each | stateless |
-| plane-db | managed Postgres (recommended) or CloudNativePG | enable WAL archiving to object storage; see `backup.md` |
-| plane-redis, plane-mq | StatefulSet or managed | cache and queue only |
-| plane-minio | S3 bucket | set `USE_MINIO=0` and the AWS_* variables |
-| Caddy | Ingress (nginx/traefik) + cert-manager | route table is in `apps/proxy/Caddyfile.ce`; add the security headers from there |
-
-Chart layout when it is needed: `deploy/helm/plane/{Chart.yaml,values.yaml,templates/}` with one `values.yaml` block per
-service (image, replicas, env, resources) and a shared `Secret` for `apps/api/.env`. Run migrations as a Helm
-`pre-upgrade` hook Job (`./bin/docker-entrypoint-migrator.sh`).
+| Compose service          | Kubernetes object                                      | Notes                                                                                     |
+| ------------------------ | ------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| api, worker, beat-worker | Deployment each                                        | same image, different `command`; beat always runs exactly 1 pod (`Recreate`)              |
+| migrator                 | Job per release revision                               | not a Helm hook; API and workers wait for migrations themselves                           |
+| web, admin, space, live  | Deployment each                                        | stateless; PodDisruptionBudget when replicas > 1                                          |
+| plane-db                 | bundled StatefulSet, or managed Postgres (recommended) | enable WAL archiving to object storage; see `backup.md`                                   |
+| plane-redis, plane-mq    | bundled StatefulSet, or managed                        | cache and queue only                                                                      |
+| plane-minio              | bundled StatefulSet, or an S3 bucket                   | `minio.enabled=false` and the `s3.*` values                                               |
+| Caddy                    | Ingress (any controller) + cert-manager                | same route table as `apps/proxy/Caddyfile.ce`; add its security headers at the controller |

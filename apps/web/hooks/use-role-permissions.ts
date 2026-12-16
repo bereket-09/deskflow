@@ -53,14 +53,14 @@ const ORDER_KEYS_BY_FIELD: Record<string, string[]> = {
 };
 
 /**
- * Columns and properties a field rule hides from the signed-in person in the project being viewed (taken from the
- * route; workspace-wide lists have no single project, there the server already leaves the values out).
+ * Columns and properties a field rule hides from the signed-in person in a project: the one passed in (a row's own
+ * project, so workspace-wide lists mask per row), else the one in the route.
  * `maskProperties` returns the display properties with every hidden field switched off, so list, board,
  * spreadsheet and gantt layouts stop showing it; the Display menu uses the key lists to stop offering it.
  */
-export const useHiddenFieldColumns = () => {
+export const useHiddenFieldColumns = (rowProjectId?: string | null) => {
   const { workspaceSlug, projectId } = useParams();
-  const { fieldMode } = useRolePermissions(workspaceSlug?.toString(), projectId?.toString());
+  const { fieldMode } = useRolePermissions(workspaceSlug?.toString(), rowProjectId || projectId?.toString());
   const hiddenFields = Object.keys(DISPLAY_KEYS_BY_FIELD).filter((field) => fieldMode(field) === "hidden");
   const collect = (map: Record<string, string[]>) => hiddenFields.flatMap((field) => map[field] ?? []);
   const propertyKeys = collect(DISPLAY_KEYS_BY_FIELD);

@@ -12,6 +12,7 @@ import type { IIssueDisplayProperties, TIssue } from "@plane/types";
 import { SPREADSHEET_COLUMNS } from "../utils";
 // components
 import { shouldRenderColumn } from "@/helpers/issue-filter.helper";
+import { useHiddenFieldColumns } from "@/hooks/use-role-permissions";
 import { WithDisplayPropertiesHOC } from "../properties/with-display-properties-HOC";
 
 type Props = {
@@ -29,6 +30,9 @@ export const IssueColumn = observer(function IssueColumn(props: Props) {
   const tableCellRef = useRef<HTMLTableCellElement | null>(null);
 
   const shouldRenderProperty = shouldRenderColumn(property);
+  // fork: a field hidden in this row's project (workspace-wide views mix projects) leaves an empty cell, so the
+  // row keeps lining up with the column headers
+  const rowHidden = useHiddenFieldColumns(issueDetail.project_id).propertyKeys.includes(property);
 
   const Column = SPREADSHEET_COLUMNS[property];
 
@@ -49,12 +53,14 @@ export const IssueColumn = observer(function IssueColumn(props: Props) {
         className="h-11 min-w-36 border-r-[0.5px] border-subtle text-body-xs-regular after:absolute after:-bottom-px after:w-full after:border-b-[0.5px] after:border-subtle nth-last-2:border-r-0"
         ref={tableCellRef}
       >
-        <Column
-          issue={issueDetail}
-          onChange={handleUpdateIssue}
-          disabled={disableUserActions}
-          onClose={() => tableCellRef?.current?.focus()}
-        />
+        {!rowHidden && (
+          <Column
+            issue={issueDetail}
+            onChange={handleUpdateIssue}
+            disabled={disableUserActions}
+            onClose={() => tableCellRef?.current?.focus()}
+          />
+        )}
       </td>
     </WithDisplayPropertiesHOC>
   );

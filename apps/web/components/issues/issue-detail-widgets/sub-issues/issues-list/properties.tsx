@@ -97,7 +97,11 @@ export const SubIssuesListItemProperties = observer(function SubIssuesListItemPr
 
   return (
     <div className="relative flex items-center gap-2">
-      <WithDisplayPropertiesHOC displayProperties={displayProperties} displayPropertyKey="state">
+      <WithDisplayPropertiesHOC
+        displayProperties={displayProperties}
+        projectId={issue.project_id}
+        displayPropertyKey="state"
+      >
         <StateSelect
           value={issue.state_id}
           projectId={issue.project_id ?? undefined}
@@ -120,7 +124,11 @@ export const SubIssuesListItemProperties = observer(function SubIssuesListItemPr
         />
       </WithDisplayPropertiesHOC>
 
-      <WithDisplayPropertiesHOC displayProperties={displayProperties} displayPropertyKey="priority">
+      <WithDisplayPropertiesHOC
+        displayProperties={displayProperties}
+        projectId={issue.project_id}
+        displayPropertyKey="priority"
+      >
         <PrioritySelect
           value={issue.priority}
           onChange={(val) =>
@@ -137,6 +145,7 @@ export const SubIssuesListItemProperties = observer(function SubIssuesListItemPr
 
       {/* merged dates */}
       <WithDisplayPropertiesHOC
+        projectId={issue.project_id}
         displayProperties={displayProperties}
         displayPropertyKey={["start_date", "due_date"]}
         shouldRenderProperty={() => isDateRangeEnabled}
@@ -165,6 +174,7 @@ export const SubIssuesListItemProperties = observer(function SubIssuesListItemPr
 
       {/* start date */}
       <WithDisplayPropertiesHOC
+        projectId={issue.project_id}
         displayProperties={displayProperties}
         displayPropertyKey="start_date"
         shouldRenderProperty={() => !isDateRangeEnabled}
@@ -188,6 +198,7 @@ export const SubIssuesListItemProperties = observer(function SubIssuesListItemPr
 
       {/* target/due date */}
       <WithDisplayPropertiesHOC
+        projectId={issue.project_id}
         displayProperties={displayProperties}
         displayPropertyKey="due_date"
         shouldRenderProperty={() => !isDateRangeEnabled}
@@ -210,7 +221,11 @@ export const SubIssuesListItemProperties = observer(function SubIssuesListItemPr
         />
       </WithDisplayPropertiesHOC>
 
-      <WithDisplayPropertiesHOC displayProperties={displayProperties} displayPropertyKey="assignee">
+      <WithDisplayPropertiesHOC
+        displayProperties={displayProperties}
+        projectId={issue.project_id}
+        displayPropertyKey="assignee"
+      >
         <MemberSelect
           includeGuests
           value={issue.assignee_ids ?? []}
@@ -229,7 +244,11 @@ export const SubIssuesListItemProperties = observer(function SubIssuesListItemPr
       </WithDisplayPropertiesHOC>
 
       {issue.project_id && areEstimateEnabledByProjectId(issue.project_id) && (
-        <WithDisplayPropertiesHOC displayProperties={displayProperties} displayPropertyKey="estimate">
+        <WithDisplayPropertiesHOC
+          displayProperties={displayProperties}
+          projectId={issue.project_id}
+          displayPropertyKey="estimate"
+        >
           <EstimateSelect
             value={issue.estimate_point ?? undefined}
             onChange={(val) =>

@@ -13,6 +13,8 @@ interface IWithDisplayPropertiesHOC {
   displayProperties: IIssueDisplayProperties;
   shouldRenderProperty?: (displayProperties: IIssueDisplayProperties) => boolean;
   displayPropertyKey: keyof IIssueDisplayProperties | (keyof IIssueDisplayProperties)[];
+  /** The row's project, so workspace-wide lists apply that project's field rules. Defaults to the route's. */
+  projectId?: string | null;
   children: ReactNode;
 }
 
@@ -20,9 +22,10 @@ export const WithDisplayPropertiesHOC = observer(function WithDisplayPropertiesH
   displayProperties,
   shouldRenderProperty,
   displayPropertyKey,
+  projectId,
   children,
 }: IWithDisplayPropertiesHOC) {
-  const hiddenFields = useHiddenFieldColumns();
+  const hiddenFields = useHiddenFieldColumns(projectId);
   displayProperties = hiddenFields.maskProperties(displayProperties);
   let shouldDisplayPropertyFromFilters = false;
   if (Array.isArray(displayPropertyKey))

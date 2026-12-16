@@ -1,0 +1,133 @@
+{{- /*
+One Deployment (and Service when it listens) per Deskflow component. worker, beat and migrate run the
+API image with another command.
+*/ -}}
+{{- $fullname := include "deskflow.fullname" . -}}
+{{- $checksum := printf "%s%s" (include (print $.Template.BasePath "/config.yaml") .) (include (print $.Template.BasePath "/secret.yaml") .) | sha256sum -}}
+{{- $components := list
+  (dict "name" "web"    "v" .Values.web    "img" .Values.web    "port" 3000 "probe" "/"             "replicas" .Values.web.replicas)
+  (dict "name" "admin"  "v" .Values.admin  "img" .Values.admin  "port" 3000 "probe" "/god-mode/"    "replicas" .Values.admin.replicas)
+  (dict "name" "space"  "v" .Values.space  "img" .Values.space  "port" 3000 "probe" "/spaces/"      "replicas" .Values.space.replicas)
+  (dict "name" "live"   "v" .Values.live   "img" .Values.live   "port" 3000 "probe" "/live/health"  "replicas" .Values.live.replicas)
+  (dict "name" "api"    "v" .Values.api    "img" .Values.api    "port" 8000 "probe" "/api/instances/" "replicas" .Values.api.replicas "cmd" "./bin/docker-entrypoint-api.sh" "apiEnv" true)
+  (dict "name" "worker" "v" .Values.worker "img" .Values.api    "port" 0    "replicas" .Values.worker.replicas "cmd" "./bin/docker-entrypoint-worker.sh" "apiEnv" true)
+  (dict "name" "beat"   "v" .Values.beat   "img" .Values.api    "port" 0    "replicas" 1 "cmd" "./bin/docker-entrypoint-beat.sh" "apiEnv" true)
+-}}
+{{- range $c := $components }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fullname }}-{{ $c.name }}
+  labels:
+    {{- include "deskflow.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $c.name }}
+spec:
+  replicas: {{ $c.replicas }}
+  {{- if eq $c.name "beat" }}
+  strategy:
+    # never two schedulers at once
+    type: Recreate
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "deskflow.selector" (dict "ctx" $ "component" $c.name) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "deskflow.labels" $ | nindent 8 }}
+        app.kubernetes.io/component: {{ $c.name }}
+      annotations:
+        checksum/config: {{ $checksum }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with $.Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- range . }}
+        - name: {{ . }}
+        {{- end }}
+      {{- end }}
+      {{- with $.Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: {{ $c.name }}
+          image: {{ include "deskflow.image" (dict "ctx" $ "c" $c.img) }}
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          {{- with $.Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- if $c.cmd }}
+          command: [{{ $c.cmd | quote }}]
+          {{- end }}
+          {{- if $c.apiEnv }}
+          {{- include "deskflow.apiEnv" $ | nindent 10 }}
+          {{- end }}
+          {{- if eq $c.name "live" }}
+          env:
+            - { name: PORT, value: "3000" }
+            - { name: API_BASE_URL, value: {{ printf "http://%s-api:8000" $fullname | quote }} }
+            - { name: WEB_BASE_URL, value: {{ include "deskflow.baseUrl" $ | quote }} }
+            - { name: LIVE_BASE_URL, value: {{ include "deskflow.baseUrl" $ | quote }} }
+            - { name: LIVE_BASE_PATH, value: "/live" }
+            - name: LIVE_SERVER_SECRET_KEY
+              valueFrom: { secretKeyRef: { name: {{ include "deskflow.secretName" $ }}, key: LIVE_SERVER_SECRET_KEY } }
+            - name: REDIS_URL
+              valueFrom: { secretKeyRef: { name: {{ include "deskflow.secretName" $ }}, key: REDIS_URL } }
+          {{- end }}
+          {{- if $c.port }}
+          ports:
+            - name: http
+              containerPort: {{ $c.port }}
+          startupProbe:
+            httpGet: { path: {{ $c.probe }}, port: http }
+            periodSeconds: 5
+            # the API waits for migrations and collects static files before it listens
+            failureThreshold: {{ if eq $c.name "api" }}120{{ else }}30{{ end }}
+          readinessProbe:
+            httpGet: { path: {{ $c.probe }}, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: { path: {{ $c.probe }}, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          {{- end }}
+          resources:
+            {{- toYaml $c.v.resources | nindent 12 }}
+      {{- include "deskflow.scheduling" $c.v | nindent 6 }}
+{{- if $c.port }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $fullname }}-{{ $c.name }}
+  labels:
+    {{- include "deskflow.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $c.name }}
+spec:
+  selector:
+    {{- include "deskflow.selector" (dict "ctx" $ "component" $c.name) | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ $c.port }}
+      targetPort: http
+{{- end }}
+{{- if and $.Values.podDisruptionBudget.minAvailable (gt (int $c.replicas) 1) }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $fullname }}-{{ $c.name }}
+  labels:
+    {{- include "deskflow.labels" $ | nindent 4 }}
+spec:
+  minAvailable: {{ $.Values.podDisruptionBudget.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "deskflow.selector" (dict "ctx" $ "component" $c.name) | nindent 6 }}
+{{- end }}
+{{- end }}

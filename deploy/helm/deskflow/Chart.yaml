@@ -1,0 +1,14 @@
+apiVersion: v2
+name: deskflow
+description: Deskflow, self-hosted agile delivery and customer support desk, on Kubernetes.
+type: application
+version: 0.1.0
+appVersion: "1.5.1"
+home: https://github.com/bereket-09/deskflow
+sources:
+  - https://github.com/bereket-09/deskflow
+keywords:
+  - project-management
+  - agile
+  - helpdesk
+  - self-hosted

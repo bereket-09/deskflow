@@ -54,6 +54,7 @@ import { ModuleSelect } from "@/components/dropdowns/module/module-select";
 import { PrioritySelect } from "@/components/dropdowns/priority/priority-select";
 import { StateSelect } from "@/components/dropdowns/state/state-select";
 // hooks
+import { useHiddenFieldColumns } from "@/hooks/use-role-permissions";
 import { useProjectEstimates } from "@/hooks/store/estimates";
 import { useEstimate } from "@/hooks/store/estimates/use-estimate";
 import { useCycle } from "@/hooks/store/use-cycle";
@@ -130,6 +131,8 @@ export const IssueProperties = observer(function IssueProperties(props: IIssuePr
   const router = useAppRouter();
   const { workspaceSlug, projectId } = useParams();
   const customerCount = useCustomerCount(workspaceSlug?.toString(), issue.id, !!displayProperties?.customers);
+  // fork: field rules of the item's own project (workspace-wide lists have no project in the route)
+  const hiddenFields = useHiddenFieldColumns(issue.project_id);
 
   // derived values
   const stateDetails = getStateById(issue.state_id);
@@ -236,14 +239,19 @@ export const IssueProperties = observer(function IssueProperties(props: IIssuePr
 
   // date range is enabled only when both dates are available and both dates are enabled
   const isDateRangeEnabled: boolean = Boolean(
-    issue.start_date && issue.target_date && displayProperties.start_date && displayProperties.due_date
+    issue.start_date &&
+    issue.target_date &&
+    displayProperties.start_date &&
+    displayProperties.due_date &&
+    !hiddenFields.propertyKeys.includes("start_date")
   );
 
   const minDate = getDate(issue.start_date);
   const maxDate = getDate(issue.target_date);
   const dueDateClassName = getIssueDueDateClassName(issue.target_date, stateDetails?.group);
   const none = t("common.none");
-  const isShown = (key: keyof IIssueDisplayProperties) => !!displayProperties[key];
+  const isShown = (key: keyof IIssueDisplayProperties) =>
+    !!displayProperties[key] && !hiddenFields.propertyKeys.includes(key);
 
   // Stops a press on a chip from reaching the clickable row it sits in.
   // oxlint-disable-next-line unicorn/consistent-function-scoping

@@ -1,0 +1,40 @@
+{{- $base := include "deskflow.baseUrl" . -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "deskflow.fullname" . }}-config
+  labels:
+    {{- include "deskflow.labels" . | nindent 4 }}
+data:
+  DEBUG: "0"
+  DOCKERIZED: "1"
+  WEB_URL: {{ $base | quote }}
+  APP_BASE_URL: {{ $base | quote }}
+  APP_BASE_PATH: ""
+  CORS_ALLOWED_ORIGINS: {{ $base | quote }}
+  ADMIN_BASE_URL: {{ $base | quote }}
+  ADMIN_BASE_PATH: "/god-mode"
+  SPACE_BASE_URL: {{ $base | quote }}
+  SPACE_BASE_PATH: "/spaces"
+  LIVE_BASE_URL: {{ $base | quote }}
+  LIVE_BASE_PATH: "/live"
+  GUNICORN_WORKERS: {{ .Values.config.gunicornWorkers | quote }}
+  NUM_PROXIES: {{ .Values.config.numProxies | quote }}
+  FILE_SIZE_LIMIT: {{ .Values.config.fileSizeLimit | quote }}
+  HARD_DELETE_AFTER_DAYS: {{ .Values.config.hardDeleteAfterDays | quote }}
+  STAFF_EMAIL_DOMAINS: {{ .Values.config.staffEmailDomains | quote }}
+  AWS_S3_BUCKET_NAME: {{ .Values.s3.bucket | quote }}
+  AWS_REGION: {{ .Values.s3.region | quote }}
+  {{- if .Values.minio.enabled }}
+  USE_MINIO: "1"
+  AWS_S3_ENDPOINT_URL: {{ printf "http://%s:9000" (include "deskflow.minioHost" .) | quote }}
+  MINIO_ENDPOINT_SSL: "0"
+  {{- else }}
+  USE_MINIO: "0"
+  {{- with .Values.s3.endpoint }}
+  AWS_S3_ENDPOINT_URL: {{ . | quote }}
+  {{- end }}
+  {{- end }}
+  {{- range $k, $v := .Values.config.extraEnv }}
+  {{ $k }}: {{ $v | quote }}
+  {{- end }}

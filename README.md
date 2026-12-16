@@ -166,6 +166,8 @@ The supported production layout is `docker-compose.yml` with Caddy in front. Fol
 4. Create the instance admin and the workspace, then run `manage.py setup_support_desk --workspace <slug> --project <KEY>` to make a project the support desk.
 5. Set up backups with [`docs/ops/backup.md`](docs/ops/backup.md). Security notes are in [`docs/ops/security.md`](docs/ops/security.md), upgrades in [`docs/ops/upgrade.md`](docs/ops/upgrade.md).
 
+On Kubernetes, use the Helm chart in **[`deploy/helm/deskflow`](deploy/helm/deskflow)**: one hostname behind an Ingress, bundled Postgres/Redis/RabbitMQ/MinIO for a quick start or your managed services for production.
+
 ## Configuration
 
 Everything the API reads is listed in [`apps/api/.env.example`](apps/api/.env.example). Deskflow adds a few optional settings, all with safe defaults:
@@ -215,7 +217,6 @@ tools/
 Next up:
 
 - Load testing at 50,000 items and 200 concurrent users, with published performance budgets.
-- A Helm chart (the Kubernetes layout is sketched in `docs/ops/deploy.md`).
 
 ## Credits and license
 

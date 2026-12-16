@@ -1,0 +1,136 @@
+{{- /*
+Bundled backing services, one StatefulSet + Service each. Good for a trial or a small team; for
+production prefer managed Postgres/Redis/RabbitMQ/S3 and turn these off.
+*/ -}}
+{{- $fullname := include "deskflow.fullname" . -}}
+{{- $secret := include "deskflow.secretName" . -}}
+{{- $services := list -}}
+{{- if .Values.postgresql.enabled }}
+{{- $services = append $services (dict
+  "name" "postgresql" "v" .Values.postgresql "port" 5432 "mount" "/var/lib/postgresql/data"
+  "args" (list "postgres" "-c" "max_connections=500")
+  "env" (list
+    (dict "name" "POSTGRES_USER" "value" .Values.postgresql.username)
+    (dict "name" "POSTGRES_DB" "value" .Values.postgresql.database)
+    (dict "name" "PGDATA" "value" "/var/lib/postgresql/data/pgdata")
+    (dict "name" "POSTGRES_PASSWORD" "secretKey" "POSTGRES_PASSWORD"))
+  "probe" (list "sh" "-c" (printf "pg_isready -U %s -d %s" .Values.postgresql.username .Values.postgresql.database))) }}
+{{- end }}
+{{- if .Values.redis.enabled }}
+{{- $services = append $services (dict
+  "name" "redis" "v" .Values.redis "port" 6379 "mount" "/data" "args" (list)
+  "env" (list) "probe" (list "valkey-cli" "ping")) }}
+{{- end }}
+{{- if .Values.rabbitmq.enabled }}
+{{- $services = append $services (dict
+  "name" "rabbitmq" "v" .Values.rabbitmq "port" 5672 "mount" "/var/lib/rabbitmq" "args" (list)
+  "env" (list
+    (dict "name" "RABBITMQ_DEFAULT_USER" "value" .Values.rabbitmq.username)
+    (dict "name" "RABBITMQ_DEFAULT_VHOST" "value" .Values.rabbitmq.vhost)
+    (dict "name" "RABBITMQ_DEFAULT_PASS" "secretKey" "RABBITMQ_PASSWORD"))
+  "probe" (list "rabbitmq-diagnostics" "-q" "check_port_connectivity")) }}
+{{- end }}
+{{- if .Values.minio.enabled }}
+{{- $services = append $services (dict
+  "name" "minio" "v" .Values.minio "port" 9000 "mount" "/export"
+  "args" (list "server" "/export" "--console-address" ":9090")
+  "env" (list
+    (dict "name" "MINIO_ROOT_USER" "secretKey" "AWS_ACCESS_KEY_ID")
+    (dict "name" "MINIO_ROOT_PASSWORD" "secretKey" "AWS_SECRET_ACCESS_KEY"))
+  "httpProbe" "/minio/health/live") }}
+{{- end }}
+{{- range $s := $services }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $fullname }}-{{ $s.name }}
+  labels:
+    {{- include "deskflow.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $s.name }}
+spec:
+  serviceName: {{ $fullname }}-{{ $s.name }}
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "deskflow.selector" (dict "ctx" $ "component" $s.name) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "deskflow.labels" $ | nindent 8 }}
+        app.kubernetes.io/component: {{ $s.name }}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: {{ $s.name }}
+          image: {{ $s.v.image }}
+          {{- with $s.args }}
+          args:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $s.env }}
+          env:
+            {{- range . }}
+            - name: {{ .name }}
+              {{- if .secretKey }}
+              valueFrom: { secretKeyRef: { name: {{ $secret }}, key: {{ .secretKey }} } }
+              {{- else }}
+              value: {{ .value | quote }}
+              {{- end }}
+            {{- end }}
+          {{- end }}
+          ports:
+            - name: main
+              containerPort: {{ $s.port }}
+          {{- if $s.httpProbe }}
+          readinessProbe:
+            httpGet: { path: {{ $s.httpProbe }}, port: main }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: {{ $s.httpProbe }}, port: main }
+            periodSeconds: 20
+            failureThreshold: 6
+          {{- else }}
+          readinessProbe:
+            exec: { command: {{ toJson $s.probe }} }
+            periodSeconds: 10
+            timeoutSeconds: 10
+          livenessProbe:
+            exec: { command: {{ toJson $s.probe }} }
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 15
+            failureThreshold: 6
+          {{- end }}
+          volumeMounts:
+            - name: data
+              mountPath: {{ $s.mount }}
+          resources:
+            {{- toYaml $s.v.resources | nindent 12 }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- with $s.v.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ $s.v.storage }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $fullname }}-{{ $s.name }}
+  labels:
+    {{- include "deskflow.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $s.name }}
+spec:
+  selector:
+    {{- include "deskflow.selector" (dict "ctx" $ "component" $s.name) | nindent 4 }}
+  ports:
+    - name: main
+      port: {{ $s.port }}
+      targetPort: main
+{{- end }}
