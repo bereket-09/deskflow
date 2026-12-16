@@ -15,6 +15,7 @@ import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useUser } from "@/hooks/store/user/user-user";
 import type { TTimeSummary, TWorkLog } from "@/services/time-tracking.service";
 import { formatMinutes, isValidDuration, timeTrackingService } from "@/services/time-tracking.service";
+import { WorklogStatusChip } from "./worklog-status-chip";
 import { LogTimeModal } from "./log-time-modal";
 
 type Props = {
@@ -130,7 +131,8 @@ export const WorklogTab = observer(function WorklogTab(props: Props) {
       ) : (
         <ul className="flex flex-col gap-4">
           {logs.map((log) => {
-            const own = currentUser?.id === log.user.id;
+            // fork: approved entries are locked until an approver reopens them
+            const own = currentUser?.id === log.user.id && log.status !== "approved";
             return (
               <li key={log.id} className="group flex gap-2.5">
                 <Avatar
@@ -149,7 +151,7 @@ export const WorklogTab = observer(function WorklogTab(props: Props) {
                     )}
                     <span> · worked on {renderFormattedDate(log.started_at)}</span>
                     <span title={new Date(log.created_at).toLocaleString()}> · {calculateTimeAgo(log.created_at)}</span>
-                    {!log.billable && <span> · non-billable</span>}
+                    {!log.billable && <span> · non-billable</span>} <WorklogStatusChip log={log} />
                     {own && !disabled && (
                       <span className="ml-2 hidden gap-2 text-12 group-focus-within:inline-flex group-hover:inline-flex">
                         <button
@@ -169,6 +171,9 @@ export const WorklogTab = observer(function WorklogTab(props: Props) {
                     )}
                   </p>
                   {log.description && <p className="mt-0.5 whitespace-pre-wrap text-secondary">{log.description}</p>}
+                  {log.status === "rejected" && log.rejection_note && (
+                    <p className="mt-0.5 text-danger-primary">Rejected: {log.rejection_note}</p>
+                  )}
                 </div>
               </li>
             );

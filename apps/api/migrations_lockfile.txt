@@ -40,7 +40,7 @@ teams: 0001_initial
 
 templates: 0001_initial
 
-timetracking: 0001_initial
+timetracking: 0002_worklog_approval
 
 vcs: 0001_initial
 

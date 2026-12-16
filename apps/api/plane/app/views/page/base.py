@@ -4,6 +4,7 @@
 
 # Python imports
 import json
+import uuid
 from datetime import datetime
 from django.core.serializers.json import DjangoJSONEncoder
 
@@ -19,6 +20,7 @@ from django.db.models import (
     Case,
     When,
     IntegerField,
+    Subquery,
 )
 from django.http import StreamingHttpResponse
 from django.contrib.postgres.aggregates import ArrayAgg
@@ -74,13 +76,70 @@ def unarchive_archive_page_and_descendants(page_id, archived_at):
         cursor.execute(sql, [page_id, archived_at])
 
 
+# fork: nested pages helpers
+def get_page_ancestor_ids(page_id):
+    """Return the ids of every ancestor of a page (nearest first)."""
+    ancestor_ids = []
+    seen = {page_id}
+    current = Page.objects.filter(pk=page_id).values_list("parent_id", flat=True).first()
+    while current and current not in seen:
+        ancestor_ids.append(current)
+        seen.add(current)
+        current = Page.objects.filter(pk=current).values_list("parent_id", flat=True).first()
+    return ancestor_ids
+
+
 class PageViewSet(BaseViewSet):
     serializer_class = PageSerializer
     model = Page
     permission_classes = [ProjectPagePermission]
     search_fields = ["name"]
 
+    def _parent_filter(self):
+        # fork: the list shows top-level pages, or the direct sub-pages when ?parent=<id> is given
+        if self.action != "list":
+            return Q()
+        parent_id = self.request.GET.get("parent")
+        if parent_id:
+            try:
+                return Q(parent_id=uuid.UUID(str(parent_id)))
+            except ValueError:
+                return Q(pk__in=[])
+        return Q(parent__isnull=True)
+
+    def _get_valid_parent(self, slug, project_id, parent_id, page=None):
+        """fork: the parent must be a live, visible page of the same project (and not the page itself or a descendant)."""
+        try:
+            parent_uuid = uuid.UUID(str(parent_id))
+        except ValueError:
+            return None
+        parent = (
+            Page.objects.filter(
+                pk=parent_uuid,
+                workspace__slug=slug,
+                projects__id=project_id,
+                project_pages__project_id=project_id,
+                project_pages__deleted_at__isnull=True,
+                archived_at__isnull=True,
+            )
+            .filter(Q(owned_by=self.request.user) | Q(access=0))
+            .first()
+        )
+        if parent is None:
+            return None
+        if page is not None and (parent.id == page.id or page.id in get_page_ancestor_ids(parent.id)):
+            return None
+        return parent
+
     def get_queryset(self):
+        visible_children = (
+            Page.objects.filter(parent=OuterRef("pk"), archived_at__isnull=True)
+            .filter(Q(owned_by=self.request.user) | Q(access=0))
+            .order_by()
+            .values("parent")
+            .annotate(total=Count("pk"))
+            .values("total")
+        )
         subquery = UserFavorite.objects.filter(
             user=self.request.user,
             entity_type="page",
@@ -96,12 +155,13 @@ class PageViewSet(BaseViewSet):
                 projects__project_projectmember__is_active=True,
                 projects__archived_at__isnull=True,
             )
-            .filter(parent__isnull=True)
+            .filter(self._parent_filter())
             .filter(Q(owned_by=self.request.user) | Q(access=0))
             .prefetch_related("projects")
             .select_related("workspace")
             .select_related("owned_by")
             .annotate(is_favorite=Exists(subquery))
+            .annotate(sub_pages_count=Coalesce(Subquery(visible_children, output_field=IntegerField()), 0))
             .prefetch_related("labels")
             # Sanitize the user-supplied order_by against an allowlist: Django
             # resolves the field at call time, so an unknown field raises
@@ -143,6 +203,10 @@ class PageViewSet(BaseViewSet):
         )
 
     def create(self, request, slug, project_id):
+        # fork: a sub-page can only be nested under a page of the same project the user can see
+        parent_id = request.data.get("parent")
+        if parent_id and self._get_valid_parent(slug, project_id, parent_id) is None:
+            return Response({"error": "Invalid parent page"}, status=status.HTTP_400_BAD_REQUEST)
         serializer = PageSerializer(
             data=request.data,
             context={
@@ -181,12 +245,9 @@ class PageViewSet(BaseViewSet):
 
             parent = request.data.get("parent", None)
             if parent:
-                _ = Page.objects.get(
-                    pk=parent,
-                    workspace__slug=slug,
-                    projects__id=project_id,
-                    project_pages__deleted_at__isnull=True,
-                )
+                # fork: same-project, visible, non-cyclic parent only
+                if self._get_valid_parent(slug, project_id, parent, page=page) is None:
+                    return Response({"error": "Invalid parent page"}, status=status.HTTP_400_BAD_REQUEST)
 
             # Only update access if the page owner is the requesting  user
             if page.access != request.data.get("access", page.access) and page.owned_by_id != request.user.id:

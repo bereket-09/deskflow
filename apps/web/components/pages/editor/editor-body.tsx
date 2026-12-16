@@ -44,6 +44,7 @@ import type { TPageInstance } from "@/store/pages/base-page";
 // local imports
 import { PageContentLoader } from "../loaders/page-content-loader";
 import { PageEditorHeaderRoot } from "./header";
+import { PageSubPages } from "./sub-pages";
 import { PageContentBrowser } from "./summary";
 import { EditorAIMenu } from "./ai/menu";
 
@@ -274,6 +275,10 @@ export const PageEditorBody = observer(function PageEditorBody(props: Props) {
           <div className="page-header-container group/page-header">
             <div className={blockWidthClassName}>
               <PageEditorHeaderRoot page={page} projectId={projectId} />
+              {/* fork: nested pages */}
+              {projectId && (
+                <PageSubPages page={page} projectId={projectId} storeType={storeType} workspaceSlug={workspaceSlug} />
+              )}
             </div>
           </div>
           <CollaborativeDocumentEditorWithRef

@@ -18,6 +18,8 @@ PERMISSIONS = [
     ("delete_items", "Delete work items", "Delete work items created by others. People can always delete their own.", True),
     ("transition_items", "Move items between statuses", "Change an item's status.", True),
     ("log_work_for_others", "Log work for others", "Log, edit and delete work entries on behalf of other people.", True),
+    # fork: timesheet approvals
+    ("approve_time", "Approve timesheets", "Approve or reject other people's work log entries.", True),
     ("manage_sprints", "Manage sprints", "Create, edit, start, complete and delete sprints.", True),
     ("manage_versions", "Manage versions", "Create, edit, release and delete versions.", True),
     ("manage_components", "Manage components", "Create, edit and delete components.", True),

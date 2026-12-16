@@ -28,6 +28,9 @@ export type TPage = {
   workspace: string | undefined;
   logo_props: TLogoProps | undefined;
   deleted_at: Date | undefined;
+  // fork: nested pages
+  parent?: string | null;
+  sub_pages_count?: number;
 } & TPageExtended;
 
 // page filters

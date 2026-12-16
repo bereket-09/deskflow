@@ -4,7 +4,7 @@
  * See the LICENSE file for details.
  */
 
-import { unset, set } from "lodash-es";
+import { unset, set, sortBy } from "lodash-es";
 import { makeObservable, observable, runInAction, action, reaction, computed } from "mobx";
 import { computedFn } from "mobx-utils";
 // types
@@ -47,6 +47,7 @@ export interface IProjectPageStore {
   getCurrentProjectPageIds: (projectId: string) => string[];
   getCurrentProjectFilteredPageIdsByTab: (pageType: TPageNavigationTabs) => string[] | undefined;
   getPageById: (pageId: string) => TProjectPage | undefined;
+  getSubPageIds: (parentId: string) => string[]; // fork: nested pages
   updateFilters: <T extends keyof TPageFilters>(filterKey: T, filterValue: TPageFilters[T]) => void;
   clearAllFilters: () => void;
   // actions
@@ -61,6 +62,7 @@ export interface IProjectPageStore {
     pageId: string,
     options?: { trackVisit?: boolean }
   ) => Promise<TPage | undefined>;
+  fetchSubPages: (workspaceSlug: string, projectId: string, parentId: string) => Promise<TPage[] | undefined>; // fork: nested pages
   createPage: (pageData: Partial<TPage>) => Promise<TPage | undefined>;
   removePage: (params: { pageId: string; shouldSync?: boolean }) => Promise<void>;
   movePage: (workspaceSlug: string, projectId: string, pageId: string, newProjectId: string) => Promise<void>;
@@ -96,6 +98,7 @@ export class ProjectPageStore implements IProjectPageStore {
       // actions
       fetchPagesList: action,
       fetchPageDetails: action,
+      fetchSubPages: action, // fork: nested pages
       createPage: action,
       removePage: action,
       movePage: action,
@@ -142,7 +145,8 @@ export class ProjectPageStore implements IProjectPageStore {
     if (!projectId) return undefined;
     // helps to filter pages based on the pageType
     let pagesByType = filterPagesByPageType(pageType, Object.values(this?.data || {}));
-    pagesByType = pagesByType.filter((p) => p.project_ids?.includes(projectId));
+    // fork: nested pages - only top-level pages are listed
+    pagesByType = pagesByType.filter((p) => p.project_ids?.includes(projectId) && !p.parent);
 
     const pages = (pagesByType.map((page) => page.id) as string[]) || undefined;
 
@@ -172,6 +176,7 @@ export class ProjectPageStore implements IProjectPageStore {
     let filteredPages = pagesByType.filter(
       (p) =>
         p.project_ids?.includes(projectId) &&
+        !p.parent && // fork: nested pages - only top-level pages are listed
         getPageName(p.name).toLowerCase().includes(this.filters.searchQuery.toLowerCase()) &&
         shouldFilterPage(p, this.filters.filters)
     );
@@ -187,6 +192,17 @@ export class ProjectPageStore implements IProjectPageStore {
    * @param {string} pageId
    */
   getPageById = computedFn((pageId: string) => this.data?.[pageId] || undefined);
+
+  /**
+   * @description fork: ids of the non-archived direct sub-pages of a page, oldest first
+   * @param {string} parentId
+   */
+  getSubPageIds = computedFn((parentId: string) =>
+    sortBy(
+      Object.values(this?.data || {}).filter((p) => p.parent === parentId && !p.archived_at && !p.deleted_at),
+      (p) => new Date(p.created_at ?? 0).getTime()
+    ).map((p) => p.id as string)
+  );
 
   updateFilters = <T extends keyof TPageFilters>(filterKey: T, filterValue: TPageFilters[T]) => {
     runInAction(() => {
@@ -291,6 +307,29 @@ export class ProjectPageStore implements IProjectPageStore {
   };
 
   /**
+   * @description fork: fetch the direct sub-pages of a page
+   */
+  fetchSubPages = async (workspaceSlug: string, projectId: string, parentId: string) => {
+    if (!workspaceSlug || !projectId || !parentId) return undefined;
+    const pages = await this.service.fetchSubPages(workspaceSlug, projectId, parentId);
+    runInAction(() => {
+      for (const page of pages) {
+        if (!page?.id) continue;
+        const existingPage = this.getPageById(page.id);
+        if (existingPage) {
+          const { name, ...otherFields } = page;
+          existingPage.mutateProperties(otherFields, false);
+        } else {
+          set(this.data, [page.id], new ProjectPage(this.store, page));
+        }
+      }
+      // keep the parent's counter in sync with what the server returned
+      this.getPageById(parentId)?.mutateProperties({ sub_pages_count: pages.length }, false);
+    });
+    return pages;
+  };
+
+  /**
    * @description create a page
    * @param {Partial<TPage>} pageData
    */
@@ -307,6 +346,11 @@ export class ProjectPageStore implements IProjectPageStore {
       const page = await this.service.create(workspaceSlug, projectId, pageData);
       runInAction(() => {
         if (page?.id) set(this.data, [page.id], new ProjectPage(this.store, page));
+        // fork: nested pages - bump the parent's counter
+        if (page?.parent) {
+          const parentPage = this.getPageById(page.parent);
+          parentPage?.mutateProperties({ sub_pages_count: (parentPage.sub_pages_count ?? 0) + 1 }, false);
+        }
         this.loader = undefined;
       });
 

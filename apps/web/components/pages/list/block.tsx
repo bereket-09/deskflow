@@ -37,7 +37,7 @@ export const PageListBlock = observer(function PageListBlock(props: TPageListBlo
   // handle page check
   if (!page) return null;
   // derived values
-  const { name, logo_props, getRedirectionLink } = page;
+  const { name, logo_props, getRedirectionLink, sub_pages_count } = page;
 
   return (
     <ListItem
@@ -51,6 +51,14 @@ export const PageListBlock = observer(function PageListBlock(props: TPageListBlo
         </span>
       }
       title={getPageName(name)}
+      // fork: nested pages - show how many sub-pages this page has
+      appendTitleElement={
+        sub_pages_count ? (
+          <span className="ml-2 text-caption-sm-regular text-tertiary">
+            {sub_pages_count} sub-{sub_pages_count === 1 ? "page" : "pages"}
+          </span>
+        ) : undefined
+      }
       leftElementClassName="gap-2"
       itemLink={getRedirectionLink()}
       actionableItems={<BlockItemAction page={page} parentRef={parentRef} storeType={storeType} />}

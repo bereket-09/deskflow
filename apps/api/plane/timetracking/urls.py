@@ -13,4 +13,6 @@ urlpatterns = [
     path(f"{I}/worklogs/", views.IssueWorkLogListView.as_view()),
     path(f"{I}/worklogs/<uuid:pk>/", views.IssueWorkLogDetailView.as_view()),
     path("workspaces/<str:slug>/timesheet/", views.TimesheetView.as_view()),
+    # fork: approvals
+    path("workspaces/<str:slug>/timesheet/review/", views.WorkLogReviewView.as_view()),
 ]

@@ -23,6 +23,10 @@ export interface TTimeSummary {
   log_count: number;
 }
 
+// fork: timesheet approvals
+export type TWorkLogStatus = "pending" | "approved" | "rejected";
+export type TWorkLogReviewAction = "approve" | "reject" | "reset";
+
 export interface TWorkLog {
   id: string;
   issue: string;
@@ -33,6 +37,10 @@ export interface TWorkLog {
   duration: string;
   description: string;
   billable: boolean;
+  status: TWorkLogStatus;
+  approved_by: string | null;
+  approved_at: string | null;
+  rejection_note: string;
   created_at: string;
   updated_at: string;
 }
@@ -54,6 +62,8 @@ export interface TTimesheet {
   groups: { key: string | null; label: string; minutes: number; billable_minutes: number }[];
   entries: TTimesheetEntry[];
   truncated: boolean;
+  /** fork: projects where the viewer may approve other people's time */
+  approver_projects: string[];
 }
 
 export type TLogTimePayload = {
@@ -112,6 +122,13 @@ export class TimeTrackingService extends APIService {
     return unwrap<TTimesheet>(this.get(`/api/time/workspaces/${slug}/timesheet/`, { params }));
   }
 
+  // fork: approve, reject (note required) or reopen entries
+  reviewLogs(slug: string, data: { action: TWorkLogReviewAction; ids: string[]; note?: string }) {
+    return unwrap<{ updated: number; ids: string[] }>(
+      this.post(`/api/time/workspaces/${slug}/timesheet/review/`, data)
+    );
+  }
+
   timesheetCsvUrl(slug: string, params: Record<string, string>) {
     const query = new URLSearchParams({ ...params, export: "csv" });
     return `${API_BASE_URL}/api/time/workspaces/${slug}/timesheet/?${query.toString()}`;
@@ -148,3 +165,10 @@ export function isValidDuration(text: string): boolean {
   if (/^\d+$/.test(value)) return Number(value) > 0;
   return /^(\s*\d+(?:[.,]\d+)?\s*[wdhm]\s*)+$/.test(value);
 }
+
+// fork: label and colours for an entry's approval status
+export const WORKLOG_STATUS: Record<TWorkLogStatus, { label: string; className: string }> = {
+  pending: { label: "Pending", className: "bg-layer-2 text-tertiary" },
+  approved: { label: "Approved", className: "bg-success-subtle text-success-primary" },
+  rejected: { label: "Rejected", className: "bg-danger-subtle text-danger-primary" },
+};

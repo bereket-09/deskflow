@@ -15,6 +15,7 @@ import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useUser } from "@/hooks/store/user/user-user";
 import type { TTimeSummary, TWorkLog } from "@/services/time-tracking.service";
 import { formatMinutes, isValidDuration, timeTrackingService } from "@/services/time-tracking.service";
+import { WorklogStatusChip } from "./worklog-status-chip";
 import { LogTimeModal } from "./log-time-modal";
 
 type Props = {
@@ -148,6 +149,8 @@ export const TimeTrackingSection = observer(function TimeTrackingSection(props: 
                   <span className="truncate font-medium text-primary">{log.user.display_name}</span>
                   <span className="font-semibold text-primary">{log.duration}</span>
                   {!log.billable && <span className="rounded bg-layer-2 px-1 text-10 text-tertiary">non-billable</span>}
+                  {/* fork: approval status */}
+                  <WorklogStatusChip log={log} />
                   <span className="ml-auto shrink-0 text-11 text-tertiary">
                     {new Date(log.started_at).toLocaleDateString(undefined, {
                       day: "numeric",
@@ -156,7 +159,11 @@ export const TimeTrackingSection = observer(function TimeTrackingSection(props: 
                   </span>
                 </div>
                 {log.description && <p className="mt-0.5 line-clamp-2 text-12 text-secondary">{log.description}</p>}
-                {!disabled && currentUser?.id === log.user.id && (
+                {log.status === "rejected" && log.rejection_note && (
+                  <p className="mt-0.5 text-11 text-danger-primary">Rejected: {log.rejection_note}</p>
+                )}
+                {/* fork: approved entries are locked until an approver reopens them */}
+                {!disabled && currentUser?.id === log.user.id && log.status !== "approved" && (
                   <div className="mt-1 hidden gap-3 text-11 group-focus-within:flex group-hover:flex">
                     <button
                       type="button"

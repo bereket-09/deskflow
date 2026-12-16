@@ -7,6 +7,7 @@
 # Python imports
 import csv
 from datetime import datetime, time, timedelta
+from uuid import UUID
 
 # Django imports
 from django.db.models import Q, Sum
@@ -57,6 +58,11 @@ def _log_payload(log):
         "duration": format_duration(log.minutes),
         "description": log.description,
         "billable": log.billable,
+        # fork: approval state
+        "status": log.status,
+        "approved_by": str(log.approved_by_id) if log.approved_by_id else None,
+        "approved_at": log.approved_at.isoformat() if log.approved_at else None,
+        "rejection_note": log.rejection_note,
         "created_at": log.created_at.isoformat(),
         "updated_at": log.updated_at.isoformat(),
     }
@@ -213,6 +219,9 @@ class IssueWorkLogDetailView(BaseTimeView):
             raise NotFound()
         if log.user_id != request.user.id and not roles.can(request.user, project_id, "log_work_for_others"):
             raise PermissionDenied("You can only change your own work log entries.")
+        # fork: approved entries are locked; an approver reopens them first
+        if log.status == WorkLog.Status.APPROVED and request.method in ("PATCH", "DELETE"):
+            raise PermissionDenied("This entry is approved and locked. Ask an approver to reopen it.")
         return issue, log
 
     def patch(self, request, slug, project_id, issue_id, pk):
@@ -233,6 +242,9 @@ class IssueWorkLogDetailView(BaseTimeView):
         if "billable" in request.data:
             log.billable = bool(request.data["billable"])
         log.updated_by = request.user
+        if log.status == WorkLog.Status.REJECTED:
+            # fork: editing a rejected entry sends it back for review
+            log.status, log.rejection_note, log.approved_by, log.approved_at = WorkLog.Status.PENDING, "", None, None
         log.save()
         summary = issue_summary(issue)
         if before != (log.minutes, log.started_at, log.description):
@@ -275,7 +287,7 @@ GROUPS = {
 class TimesheetView(BaseTimeView):
     """
     Work logged across the projects you can see. Query: from, to (YYYY-MM-DD, default this month),
-    project, user (repeatable), billable (true/false), group_by (user|project|issue|customer|day),
+    project, user (repeatable), billable (true/false), status (repeatable: pending|approved|rejected), group_by (user|project|issue|customer|day),
     export=csv for a download.
     """
 
@@ -314,6 +326,12 @@ class TimesheetView(BaseTimeView):
             logs = logs.filter(user_id__in=params.getlist("user"))
         if params.get("billable") in ("true", "false"):
             logs = logs.filter(billable=params["billable"] == "true")
+        # fork: filter by approval status
+        if params.get("status"):
+            wanted = [v for v in params.getlist("status") if v in WorkLog.Status.values]
+            if not wanted:
+                raise ValidationError({"status": "Use pending, approved or rejected."})
+            logs = logs.filter(status__in=wanted)
 
         totals = logs.aggregate(total_m=Sum("minutes"), billable_m=Sum("minutes", filter=Q(billable=True)))
         group_by = params.get("group_by", "user")
@@ -357,7 +375,7 @@ class TimesheetView(BaseTimeView):
             response = HttpResponse(content_type="text/csv")
             response["Content-Disposition"] = f'attachment; filename="timesheet-{start}-{end}.csv"'
             writer = csv.writer(response)
-            writer.writerow(["Date", "Person", "Project", "Work item", "Title", "Customer", "Hours", "Billable", "Description"])
+            writer.writerow(["Date", "Person", "Project", "Work item", "Title", "Customer", "Hours", "Billable", "Description", "Status"])
             for log in entries:
                 ticket = getattr(log.issue, "support_ticket", None)
                 writer.writerow(
@@ -371,6 +389,7 @@ class TimesheetView(BaseTimeView):
                         f"{log.minutes / 60:.2f}",
                         "yes" if log.billable else "no",
                         _csv_safe(log.description),
+                        log.status,
                     ]
                 )
             return response
@@ -393,8 +412,88 @@ class TimesheetView(BaseTimeView):
                     for log in entries
                 ],
                 "truncated": logs.count() > MAX_ROWS,
+                # fork: projects in the result where the viewer may approve other people's time
+                "approver_projects": sorted(
+                    {
+                        str(p)
+                        for p in {e.project_id for e in entries}
+                        if roles.can(request.user, p, "approve_time")
+                    }
+                ),
             }
         )
+
+
+class WorkLogReviewView(BaseTimeView):
+    """
+    fork: approve, reject or reopen work log entries.
+    POST {"action": "approve"|"reject"|"reset", "note": "...", and either "ids": [...] or
+    "user_id" + "from" + "to" (+ optional "project") for a person's week}. All or nothing: one entry
+    you may not review (your own, or in a project where your role lacks approve_time) refuses the lot.
+    """
+
+    def post(self, request, slug):
+        workspace, ws_member = self.workspace_member(slug)
+        action = request.data.get("action")
+        if action not in ("approve", "reject", "reset"):
+            raise ValidationError({"action": "Use approve, reject or reset."})
+        note = str(request.data.get("note") or "").strip()[:2000]
+        if action == "reject" and not note:
+            raise ValidationError({"note": "Say why the entry is rejected."})
+        logs = WorkLog.objects.filter(workspace=workspace, issue__deleted_at__isnull=True)
+        ids = request.data.get("ids")
+        if ids:
+            if not isinstance(ids, list) or len(ids) > 500:
+                raise ValidationError({"ids": "Send up to 500 entry ids."})
+            try:
+                ids = [str(UUID(str(i))) for i in ids]
+            except ValueError:
+                raise ValidationError({"ids": "Invalid id."})
+            logs = logs.filter(id__in=ids)
+            expected = len(set(map(str, ids)))
+        elif request.data.get("user_id") and request.data.get("from") and request.data.get("to"):
+            start, end = parse_date(str(request.data["from"])), parse_date(str(request.data["to"]))
+            if start is None or end is None or end < start:
+                raise ValidationError({"from": "Give a valid date range."})
+            tz = timezone.get_current_timezone()
+            logs = logs.filter(
+                user_id=request.data["user_id"],
+                started_at__gte=timezone.make_aware(datetime.combine(start, time.min), tz),
+                started_at__lt=timezone.make_aware(datetime.combine(end + timedelta(days=1), time.min), tz),
+            )
+            if request.data.get("project"):
+                logs = logs.filter(project_id=request.data["project"])
+            # Bulk approve only touches what is waiting; it never overrides an earlier decision
+            if action == "approve":
+                logs = logs.filter(status=WorkLog.Status.PENDING)
+            expected = None
+        else:
+            raise ValidationError({"ids": "Send entry ids, or user_id with from and to."})
+        logs = list(logs.select_related("issue"))
+        if not logs or (expected is not None and len(logs) != expected):
+            raise NotFound()
+        for log in logs:
+            if log.user_id == request.user.id:
+                raise PermissionDenied("You can't review your own work log entries.")
+            if not ProjectMember.objects.filter(
+                workspace=workspace, project_id=log.project_id, member=request.user, is_active=True, role__gte=MEMBER
+            ).exists():
+                raise NotFound()
+            roles.require(request.user, log.project_id, "approve_time", "Your role can't approve time.")
+        now = timezone.now()
+        for log in logs:
+            if action == "approve":
+                log.status, log.rejection_note = WorkLog.Status.APPROVED, ""
+                log.approved_by, log.approved_at = request.user, now
+            elif action == "reject":
+                log.status, log.rejection_note = WorkLog.Status.REJECTED, note
+                log.approved_by, log.approved_at = request.user, now
+            else:
+                log.status, log.rejection_note = WorkLog.Status.PENDING, ""
+                log.approved_by, log.approved_at = None, None
+            log.updated_by = request.user
+            log.save(update_fields=["status", "rejection_note", "approved_by", "approved_at", "updated_by", "updated_at"])
+        return Response({"updated": len(logs), "status": logs[0].status if action != "reset" else "pending", "ids": [str(log.id) for log in logs]})
 
 
 def _csv_safe(value):

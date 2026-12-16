@@ -18,6 +18,12 @@ MAX_ENTRY_MINUTES = 36 * 60
 
 
 class WorkLog(ProjectBaseModel):
+    # fork: approval workflow for timesheets
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        APPROVED = "approved", "Approved"
+        REJECTED = "rejected", "Rejected"
+
     issue = models.ForeignKey("db.Issue", on_delete=models.CASCADE, related_name="work_logs")
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="work_logs")
     started_at = models.DateTimeField(default=timezone.now)
@@ -26,6 +32,13 @@ class WorkLog(ProjectBaseModel):
     billable = models.BooleanField(default=True)
     external_source = models.CharField(max_length=255, null=True, blank=True)
     external_id = models.CharField(max_length=255, null=True, blank=True)
+    # fork: approval state, who decided and when, and the reviewer's note on a rejection
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="approved_work_logs"
+    )
+    approved_at = models.DateTimeField(null=True, blank=True)
+    rejection_note = models.TextField(blank=True, default="")
 
     class Meta:
         db_table = "time_work_logs"
@@ -34,6 +47,7 @@ class WorkLog(ProjectBaseModel):
             models.Index(fields=["workspace", "started_at"], name="worklog_ws_started_idx"),
             models.Index(fields=["user", "started_at"], name="worklog_user_started_idx"),
             models.Index(fields=["issue"], name="worklog_issue_idx"),
+            models.Index(fields=["workspace", "status"], name="worklog_ws_status_idx"),
         ]
 
     def __str__(self):

@@ -44,7 +44,7 @@ White label built in: name, logo, colours, fonts, layout and the sign-in page ar
 | 🔒 **Customer isolation** | Each customer is a guest on its own boards only, kept in sync from customer ↔ board links                                        |
 | 📊 **Reports**            | Burndown, velocity, sprint report, cumulative flow, time in status, SLA per client, a custom report builder with scheduled email |
 | 🔎 **JQL search**         | Jira-style query language, saved filters and a one-click filter bar (people, type, epic, version, component, label)              |
-| 🔐 **Enterprise sign-in** | OIDC and SAML 2.0 single sign-on with group → role mapping, audit log, GDPR export and anonymise                                 |
+| 🔐 **Enterprise sign-in** | OIDC, SAML 2.0 and LDAP / Active Directory with group → role mapping, audit log, GDPR export and anonymise                       |
 | 🎨 **White label**        | Saved looks you switch in one click, and a modern sign-in page in split, centred or minimal layout                               |
 | ⚡ **Live**               | Changes from teammates appear without a refresh (server-sent events per project)                                                 |
 
@@ -70,6 +70,7 @@ White label built in: name, logo, colours, fonts, layout and the sign-in page ar
 - **Custom workflows**: transition rules per project; status pickers only offer the moves the workflow allows.
 - **Automation**: rules modelled on common Jira automations (assign on transition, move parents, notify and more).
 - **Time tracking**: estimates, work logs (billable or not), inline edits like Jira, and a timesheet with CSV export.
+- **Timesheet approvals**: approvers approve, reject (with a note) or reopen logged time, one entry or a person's whole period at once. Approved time is locked against edits, nobody approves their own, and custom roles can be given the _Approve timesheets_ permission.
 - **Planning**: Gantt dependencies with auto-reschedule, critical path, milestones, baselines and deviations; workload and a cross-project timeline; initiatives that group epics and projects.
 - **Templates and recurring work**: work item and project templates; recurring items on a schedule.
 
@@ -86,6 +87,7 @@ White label built in: name, logo, colours, fonts, layout and the sign-in page ar
 - **JQL** search with saved filters that also narrow the board and backlog in place.
 - **Reports**: burndown (points or count, with scope-change markers), velocity, sprint report, created vs resolved, cumulative flow, time in status, per-client SLA (CSV and print), and a custom report builder.
 - **Comments like Jira**: threaded replies, mentions with profile cards, watchers, and an activity feed with All / Comments / History / Work log tabs.
+- **Pages with sub-pages**: nest pages inside pages to build a project wiki; each page lists its sub-pages, sub-pages show their parent in the breadcrumb, and the Pages list shows how many each page has.
 - **Attachments** open in a viewer (images, PDF, text, video) instead of downloading.
 - **Keyboard first**: Jira shortcuts (`c`, `j`/`k`, `g` then `b`/`l`, `?` …) and a command palette (`⌘K`).
 - **Teams**: team groupings in the sidebar, and cross-project links limited to boards you can see.
@@ -93,9 +95,10 @@ White label built in: name, logo, colours, fonts, layout and the sign-in page ar
 
 **Platform and security**
 
-- **Single sign-on**: OIDC (PKCE, JWKS, group → role/project mapping) and SAML 2.0, configured in the admin app. LDAP is built and turns on once `ldap3` is in the image.
+- **Single sign-on**: OIDC (PKCE, JWKS, group → role/project mapping), SAML 2.0 and LDAP / Active Directory (with group sync), configured in the admin app.
 - **Custom roles** beyond Admin, Member and Guest, including control over who may edit any item.
 - **Audit log** with CSV export and retention; **GDPR** export and anonymise.
+- **Fast in production**: app files compressed (zstd/gzip) and cached for a year, so a first visit downloads about 2 MB and repeat visits none; 4 API workers by default.
 - **Hardening**: security headers, rate limits, a clean `check --deploy` apart from proxy-handled HTTPS, and a backup and point-in-time recovery runbook.
 - **White label** in Settings → Branding: product name, logo, favicon, brand colour (primary buttons only or every accent), 11 fonts, corners, density, sidebar style (standard, tinted, dark) and the sign-in page (layout, aurora, grid, colour or picture background, headline, tagline), with a live preview.
 
@@ -217,6 +220,12 @@ tools/
 Next up:
 
 - Load testing at 50,000 items and 200 concurrent users, with published performance budgets.
+- Approval steps inside workflows (sign-off before a status change).
+- Page comments, page templates and sharing a single page.
+- Dashboards you build from widgets.
+- Portal request forms with conditional fields, and problem and change records.
+- AI assist for support (summaries, suggested replies, duplicate detection) and two-way Slack.
+- A UI refresh: theme presets, density settings and new views.
 
 ## Credits and license
 

@@ -9,11 +9,14 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import useSWR from "swr";
 import { Avatar } from "@makeplane/propel/components/avatar";
+import { setToast } from "@plane/blocks/toast";
 import { cn, getFileURL } from "@plane/utils";
-import { EmptyState, SelectInput, TextInput } from "@/components/support/ui";
+import { EmptyState, errorText, Modal, SelectInput, TextArea, TextInput } from "@/components/support/ui";
+import { useUser } from "@/hooks/store/user/user-user";
 import { supportService } from "@/services/support.service";
-import type { TTimesheetGroupBy } from "@/services/time-tracking.service";
+import type { TTimesheetEntry, TTimesheetGroupBy, TWorkLogStatus } from "@/services/time-tracking.service";
 import { formatMinutes, timeTrackingService } from "@/services/time-tracking.service";
+import { WorklogStatusChip } from "./worklog-status-chip";
 
 type Period = "this_week" | "last_week" | "this_month" | "last_month" | "custom";
 
@@ -63,6 +66,16 @@ export function TimesheetPage() {
   const [person, setPerson] = useState("");
   const [billable, setBillable] = useState<"" | "true" | "false">("");
   const [groupBy, setGroupBy] = useState<TTimesheetGroupBy>("user");
+  // fork: approvals
+  const { data: currentUser } = useUser();
+  const [status, setStatus] = useState<"" | TWorkLogStatus>("");
+  const [review, setReview] = useState<{
+    action: "approve" | "reject" | "reset";
+    entries: TTimesheetEntry[];
+    who?: string;
+  } | null>(null);
+  const [note, setNote] = useState("");
+  const [reviewing, setReviewing] = useState(false);
 
   const [from, to] = period === "custom" ? custom : periodRange(period);
   const params = useMemo(() => {
@@ -70,10 +83,11 @@ export function TimesheetPage() {
     if (project) p.project = project;
     if (person) p.user = person;
     if (billable) p.billable = billable;
+    if (status) p.status = status;
     return p;
-  }, [from, to, groupBy, project, person, billable]);
+  }, [from, to, groupBy, project, person, billable, status]);
 
-  const { data, isLoading } = useSWR(
+  const { data, isLoading, mutate } = useSWR(
     slug ? ["timesheet", slug, JSON.stringify(params)] : null,
     () => timeTrackingService.timesheet(slug, params),
     { keepPreviousData: true }
@@ -83,6 +97,38 @@ export function TimesheetPage() {
   const { data: people } = useSWR(slug ? ["timesheet-people", slug, from, to] : null, () =>
     timeTrackingService.timesheet(slug, { from, to, group_by: "user" })
   );
+
+  // fork: a person's entries I may review (not mine, in a project where I hold approve_time)
+  const canReview = (e: TTimesheetEntry) =>
+    !!data?.approver_projects.includes(e.project) && e.user.id !== currentUser?.id;
+  const closeReview = () => {
+    setReview(null);
+    setNote("");
+  };
+  const submitReview = async () => {
+    if (!review) return;
+    setReviewing(true);
+    try {
+      const result = await timeTrackingService.reviewLogs(slug, {
+        action: review.action,
+        ids: review.entries.map((e) => e.id),
+        note: review.action === "reject" ? note.trim() : undefined,
+      });
+      setToast({
+        type: "success",
+        title: { approve: "Approved", reject: "Rejected", reset: "Reopened" }[review.action],
+        message: `${result.updated} ${result.updated === 1 ? "entry" : "entries"} updated.`,
+      });
+      closeReview();
+      await mutate();
+    } catch (err) {
+      setToast({ type: "error", title: "Could not update the timesheet", message: errorText(err) });
+    } finally {
+      setReviewing(false);
+    }
+  };
+  const pendingFor = (userId: string | null) =>
+    userId ? (data?.entries ?? []).filter((e) => e.user.id === userId && e.status === "pending" && canReview(e)) : [];
 
   const maxGroup = Math.max(...(data?.groups.map((g) => g.minutes) ?? [1]), 1);
   const nonBillable = (data?.total_minutes ?? 0) - (data?.billable_minutes ?? 0);
@@ -138,6 +184,14 @@ export function TimesheetPage() {
             <option value="false">Non-billable only</option>
           </SelectInput>
         </Filter>
+        <Filter label="Status">
+          <SelectInput value={status} onChange={(e) => setStatus(e.target.value as "" | TWorkLogStatus)}>
+            <option value="">Any status</option>
+            <option value="pending">Pending</option>
+            <option value="approved">Approved</option>
+            <option value="rejected">Rejected</option>
+          </SelectInput>
+        </Filter>
         <Filter label="Group by">
           <SelectInput value={groupBy} onChange={(e) => setGroupBy(e.target.value as TTimesheetGroupBy)}>
             {Object.entries(GROUP_LABELS).map(([value, label]) => (
@@ -186,6 +240,7 @@ export function TimesheetPage() {
                   <th className="w-1/3 px-4 py-2 font-medium" />
                   <th className="px-4 py-2 text-right font-medium">Hours</th>
                   <th className="px-4 py-2 text-right font-medium">Billable</th>
+                  {groupBy === "user" && <th className="px-4 py-2" />}
                 </tr>
               </thead>
               <tbody>
@@ -202,6 +257,19 @@ export function TimesheetPage() {
                     </td>
                     <td className="px-4 py-2 text-right font-medium text-primary tabular-nums">{hours(g.minutes)}</td>
                     <td className="px-4 py-2 text-right text-secondary tabular-nums">{hours(g.billable_minutes)}</td>
+                    {groupBy === "user" && (
+                      <td className="px-4 py-2 text-right">
+                        {pendingFor(g.key).length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setReview({ action: "approve", entries: pendingFor(g.key), who: g.label })}
+                            className="rounded-md border border-subtle px-2 py-0.5 text-12 font-medium text-accent-primary hover:bg-layer-1"
+                          >
+                            Approve {pendingFor(g.key).length} pending
+                          </button>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -213,7 +281,7 @@ export function TimesheetPage() {
               <h3 className="text-13 font-semibold text-primary">Entries</h3>
             </header>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[900px] text-13">
+              <table className="w-full min-w-[1100px] text-13">
                 <thead>
                   <tr className="text-left text-11 tracking-wide text-tertiary uppercase">
                     <th className="px-4 py-2 font-medium">Date</th>
@@ -221,6 +289,8 @@ export function TimesheetPage() {
                     <th className="px-4 py-2 font-medium">Work item</th>
                     <th className="px-4 py-2 font-medium">Description</th>
                     <th className="px-4 py-2 text-right font-medium">Time</th>
+                    <th className="px-4 py-2 font-medium">Status</th>
+                    <th className="px-4 py-2" />
                   </tr>
                 </thead>
                 <tbody>
@@ -259,6 +329,45 @@ export function TimesheetPage() {
                         </span>
                         {!e.billable && <span className="ml-1 text-10 text-tertiary">non-billable</span>}
                       </td>
+                      <td className="max-w-56 px-4 py-2">
+                        <WorklogStatusChip log={e} />
+                        {e.status === "rejected" && e.rejection_note && (
+                          <p className="mt-0.5 line-clamp-2 text-11 text-danger-primary">{e.rejection_note}</p>
+                        )}
+                      </td>
+                      <td className="px-4 py-2 text-right whitespace-nowrap">
+                        {canReview(e) && (
+                          <span className="inline-flex gap-2 text-12">
+                            {e.status !== "approved" && (
+                              <button
+                                type="button"
+                                className="text-accent-primary hover:underline"
+                                onClick={() => setReview({ action: "approve", entries: [e] })}
+                              >
+                                Approve
+                              </button>
+                            )}
+                            {e.status !== "rejected" && (
+                              <button
+                                type="button"
+                                className="text-danger-primary hover:underline"
+                                onClick={() => setReview({ action: "reject", entries: [e] })}
+                              >
+                                Reject
+                              </button>
+                            )}
+                            {e.status !== "pending" && (
+                              <button
+                                type="button"
+                                className="text-tertiary hover:text-primary"
+                                onClick={() => setReview({ action: "reset", entries: [e] })}
+                              >
+                                Reopen
+                              </button>
+                            )}
+                          </span>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -267,6 +376,64 @@ export function TimesheetPage() {
           </section>
         </>
       )}
+
+      {/* fork: confirm an approval, or ask for the reason when rejecting */}
+      <Modal
+        open={!!review}
+        onClose={closeReview}
+        title={
+          review?.action === "reject"
+            ? "Reject time entry"
+            : review?.action === "reset"
+              ? "Reopen time entry"
+              : review && review.entries.length > 1
+                ? `Approve ${review.entries.length} entries`
+                : "Approve time entry"
+        }
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={closeReview}
+              className="h-8 rounded-md px-3 text-13 text-secondary hover:bg-layer-1"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={reviewing || (review?.action === "reject" && !note.trim())}
+              onClick={() => void submitReview()}
+              className={cn(
+                "h-8 rounded-md px-3 text-13 font-medium text-on-color disabled:opacity-50",
+                review?.action === "reject" ? "bg-danger-primary" : "bg-accent-primary"
+              )}
+            >
+              {review?.action === "reject" ? "Reject" : review?.action === "reset" ? "Reopen" : "Approve"}
+            </button>
+          </>
+        }
+      >
+        {review && (
+          <>
+            <p className="text-13 text-secondary">
+              {review.action === "approve" &&
+                `Approve ${formatMinutes(review.entries.reduce((sum, e) => sum + e.minutes, 0))} across ${review.entries.length} ${review.entries.length === 1 ? "entry" : "entries"}${review.who ? ` from ${review.who}` : ""}? Approved entries can't be edited or deleted by their author.`}
+              {review.action === "reject" &&
+                "The author sees your note and can edit the entry, which sends it back for review."}
+              {review.action === "reset" && "The entry goes back to pending and its author can edit it again."}
+            </p>
+            {review.action === "reject" && (
+              <TextArea
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                rows={3}
+                placeholder="Why is this being rejected?"
+                aria-label="Rejection note"
+              />
+            )}
+          </>
+        )}
+      </Modal>
     </div>
   );
 }

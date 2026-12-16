@@ -9,6 +9,7 @@ import { observer } from "mobx-react";
 import { useParams } from "next/navigation";
 import {
   ArchiveOutline,
+  AddOutline,
   CopyOutline,
   DeleteOutline,
   ExportOutline,
@@ -33,6 +34,7 @@ import { ContextMenu, getRenderableItems, resolveItemVariant } from "@plane/bloc
 // components
 import { DeletePageModal } from "@/components/pages/modals/delete-page-modal";
 // hooks
+import { useAddSubPage } from "@/hooks/use-add-sub-page";
 import { usePageOperations } from "@/hooks/use-page-operations";
 // plane web hooks
 import type { EPageStoreType } from "@/hooks/store";
@@ -53,7 +55,8 @@ export type TPageActions =
   | "delete"
   | "version-history"
   | "export"
-  | "move";
+  | "move"
+  | "add-sub-page"; // fork: nested pages
 
 type Props = {
   extraOptions?: (TContextMenuItem & { key: TPageActions })[];
@@ -69,7 +72,7 @@ export const PageActions = observer(function PageActions(props: Props) {
   const { t } = useTranslation();
   // states
   const [deletePageModal, setDeletePageModal] = useState(false);
-  const [movePageModal, setMovePageModal] = useState(false);
+  const [, setMovePageModal] = useState(false);
   // params
   const { workspaceSlug } = useParams();
   // page flag
@@ -80,6 +83,8 @@ export const PageActions = observer(function PageActions(props: Props) {
   const { pageOperations } = usePageOperations({
     page,
   });
+  // fork: nested pages
+  const { addSubPage } = useAddSubPage(page, storeType);
   // derived values
   const {
     access,
@@ -91,6 +96,7 @@ export const PageActions = observer(function PageActions(props: Props) {
     canCurrentUserDuplicatePage,
     canCurrentUserLockPage,
     canCurrentUserMovePage,
+    isContentEditable,
   } = page;
   // menu items
   const MENU_ITEMS = useMemo(
@@ -127,6 +133,15 @@ export const PageActions = observer(function PageActions(props: Props) {
           title: "Copy link",
           icon: LinkOutline,
           shouldRender: true,
+        },
+        {
+          key: "add-sub-page",
+          action: () => {
+            void addSubPage();
+          },
+          title: "Add sub-page",
+          icon: AddOutline,
+          shouldRender: isContentEditable,
         },
         {
           key: "make-a-copy",
@@ -181,6 +196,8 @@ export const PageActions = observer(function PageActions(props: Props) {
       canCurrentUserMovePage,
       isMovePageEnabled,
       pageOperations,
+      addSubPage,
+      isContentEditable,
     ]
   );
   // arrange options

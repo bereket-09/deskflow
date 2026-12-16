@@ -6,6 +6,7 @@
 
 import { observer } from "mobx-react";
 import { useParams } from "next/navigation";
+import useSWR from "swr";
 // plane imports
 import { PagesOutline } from "@makeplane/propel/icons";
 import { useTranslation } from "@plane/i18n";
@@ -41,11 +42,20 @@ export const PageDetailsHeader = observer(function PageDetailsHeader() {
   const projectCrumb = useProjectCrumbProps(workspaceSlug?.toString(), projectId?.toString());
   // store hooks
   const { loader } = useProject();
-  const { getPageById, getCurrentProjectPageIds } = usePageStore(storeType);
+  const { getPageById, getCurrentProjectPageIds, fetchPageDetails } = usePageStore(storeType);
   const page = usePage({
     pageId: pageId?.toString() ?? "",
     storeType,
   });
+  // fork: nested pages - breadcrumb back to the parent page
+  const parentId = page?.parent ?? undefined;
+  const parentPage = parentId ? getPageById(parentId) : undefined;
+  useSWR(
+    parentId && !parentPage && workspaceSlug && projectId ? `PAGE_PARENT_${parentId}` : null,
+    parentId && workspaceSlug && projectId
+      ? () => fetchPageDetails(workspaceSlug.toString(), projectId.toString(), parentId, { trackVisit: false })
+      : null
+  );
   // derived values
   const projectPageIds = getCurrentProjectPageIds(projectId?.toString());
 
@@ -87,6 +97,18 @@ export const PageDetailsHeader = observer(function PageDetailsHeader() {
                 />
               }
             />
+
+            {parentId && (
+              <Breadcrumbs.Item
+                component={
+                  <BreadcrumbLink
+                    label={getPageName(parentPage?.name)}
+                    href={`/${workspaceSlug}/projects/${projectId}/pages/${parentId}`}
+                    icon={<SwitcherIcon logo_props={parentPage?.logo_props} LabelIcon={PagesOutline} size={16} />}
+                  />
+                }
+              />
+            )}
 
             <Breadcrumbs.Item
               component={
