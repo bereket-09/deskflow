@@ -32,20 +32,24 @@ export function SupportHeader() {
   ];
   return (
     <Header>
-      <Header.LeftItem>
-        <div className="flex items-center gap-4">
-          <Breadcrumbs>
-            <Breadcrumbs.Item
-              component={<BreadcrumbLink label="Support" icon={<InboxOutline className="size-4 text-tertiary" />} />}
-            />
-          </Breadcrumbs>
-          <nav className="flex items-center gap-1">
+      <Header.LeftItem className="max-w-full min-w-0">
+        {/* fork: in a narrow window the tabs scroll sideways instead of running off the edge */}
+        <div className="flex min-w-0 items-center gap-4">
+          <div className="shrink-0">
+            <Breadcrumbs>
+              <Breadcrumbs.Item
+                component={<BreadcrumbLink label="Support" icon={<InboxOutline className="size-4 text-tertiary" />} />}
+              />
+            </Breadcrumbs>
+          </div>
+          <nav className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]">
             {tabs.map((tab) => (
               <Link
                 key={tab.href}
                 href={tab.href}
+                ref={tab.active ? (el) => el?.scrollIntoView({ block: "nearest", inline: "nearest" }) : undefined}
                 className={cn(
-                  "rounded-md px-2.5 py-1 text-13 font-medium transition-colors",
+                  "shrink-0 rounded-md px-2.5 py-1 text-13 font-medium whitespace-nowrap transition-colors",
                   tab.active
                     ? "bg-layer-2 text-primary"
                     : "text-tertiary hover:bg-layer-transparent-hover hover:text-primary"

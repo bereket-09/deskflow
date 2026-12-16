@@ -65,10 +65,10 @@ export function SupportTicketPanel({ workspaceSlug, issueId }: Props) {
         <div className="min-w-[9rem] flex-1">
           <p className="text-11 font-semibold tracking-wide text-tertiary uppercase">Customer</p>
           {ticket?.customer ? (
-            <div className="mt-0.5 flex items-center gap-2">
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
               <Link
                 href={`/${workspaceSlug}/support/customers/${ticket.customer}/`}
-                className="truncate text-14 font-medium text-primary hover:underline"
+                className="min-w-0 text-14 font-medium [overflow-wrap:anywhere] text-primary hover:underline"
               >
                 {ticket.customer_name}
               </Link>
@@ -78,7 +78,7 @@ export function SupportTicketPanel({ workspaceSlug, issueId }: Props) {
             <p className="mt-0.5 text-13 text-tertiary">Not linked to a customer</p>
           )}
           {ticket?.reporter_email && (
-            <p className="mt-0.5 truncate text-12 text-secondary">
+            <p className="mt-0.5 text-12 [overflow-wrap:anywhere] text-secondary">
               Reported by {ticket.reporter_name || ticket.reporter_email}
               {ticket.reporter_name && <span className="text-tertiary"> · {ticket.reporter_email}</span>}
             </p>
