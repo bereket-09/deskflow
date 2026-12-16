@@ -60,8 +60,9 @@ export function SupportTicketPanel({ workspaceSlug, issueId }: Props) {
 
   return (
     <div className="mb-4 rounded-lg border border-subtle bg-layer-1 px-4 py-3">
-      <div className="flex items-start gap-4">
-        <div className="min-w-0 flex-1">
+      {/* fork: wraps in a narrow column (small windows) instead of overlapping */}
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
+        <div className="min-w-[9rem] flex-1">
           <p className="text-11 font-semibold tracking-wide text-tertiary uppercase">Customer</p>
           {ticket?.customer ? (
             <div className="mt-0.5 flex items-center gap-2">
@@ -84,7 +85,7 @@ export function SupportTicketPanel({ workspaceSlug, issueId }: Props) {
           )}
         </div>
         {ticket && (
-          <div className="flex shrink-0 gap-5 text-12">
+          <div className="flex flex-wrap gap-x-5 gap-y-1 text-12">
             <div>
               <p className="text-tertiary">Via</p>
               <ChannelTag channel={ticket.channel} />

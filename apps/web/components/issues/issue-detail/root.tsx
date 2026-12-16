@@ -250,7 +250,7 @@ export const IssueDetailRoot = observer(function IssueDetailRoot(props: TIssueDe
         />
       ) : (
         <div className="relative flex h-full w-full overflow-hidden">
-          <div className="h-full min-w-0 flex-1 overflow-y-auto px-10 py-6">
+          <div className="h-full min-w-0 flex-1 overflow-y-auto px-4 py-6 lg:px-10">
             <IssueMainContent
               workspaceSlug={workspaceSlug}
               projectId={projectId}
