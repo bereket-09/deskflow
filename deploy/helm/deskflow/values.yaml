@@ -24,8 +24,9 @@ securityContext:
 config:
   # -- Uploads larger than this many bytes are refused.
   fileSizeLimit: 5242880
-  # -- Gunicorn workers per API pod.
-  gunicornWorkers: 2
+  # -- Gunicorn workers per API pod. Opening a screen fires 15-20 API calls at once; with 2 workers they queue.
+  #    Each worker takes about 150 MB, so size the pod's memory limit to match.
+  gunicornWorkers: 4
   # -- Proxies in front of the API that append to X-Forwarded-For (the ingress controller is one; add one per
   #    load balancer in front of it). Rate limits use the client address this points at.
   numProxies: 1
@@ -95,7 +96,8 @@ api:
   tag: ""
   replicas: 2
   resources:
-    requests: { cpu: 250m, memory: 512Mi }
+    # 4 workers use about 600 MB at rest
+    requests: { cpu: 250m, memory: 768Mi }
     limits: { memory: 2Gi }
   nodeSelector: {}
   tolerations: []

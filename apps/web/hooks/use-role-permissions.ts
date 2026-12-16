@@ -25,8 +25,12 @@ export const useRolePermissions = (workspaceSlug?: string, projectId?: string) =
   const can = (permission: string) => !custom || data.permissions.includes(permission);
   /** True only when a custom role explicitly grants it (to widen what a Member can do). */
   const has = (permission: string) => custom && data.permissions.includes(permission);
-  /** Restricted fields of a custom role: "readonly" (shown, not editable), "hidden" (not shown) or undefined. */
-  const fieldMode = (field: string): "readonly" | "hidden" | undefined => (custom ? data.fields?.[field] : undefined);
+  /**
+   * Restricted fields for this person: "readonly" (shown, not editable), "hidden" (not shown) or undefined. The
+   * server works these out: a custom role's own rules, else the workspace rules for the built-in Member or Guest
+   * role (Roles page); admins get none.
+   */
+  const fieldMode = (field: string): "readonly" | "hidden" | undefined => data?.fields?.[field];
   return { can, has, fieldMode, roleName: data?.role.name, isCustom: custom };
 };
 

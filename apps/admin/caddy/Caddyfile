@@ -10,8 +10,12 @@
 	root * /usr/share/caddy/html
 
 	# Per-client-IP rate limiting for static asset requests
+	# The build's hashed files are exempt from the per-client limit (one screen loads many of them)
 	rate_limit {
 		zone static {
+			match {
+				not path /god-mode/assets/*
+			}
 			key {client_ip}
 			events 300
 			window 1m
@@ -24,6 +28,13 @@
 		X-Content-Type-Options "nosniff"
 		X-XSS-Protection "1; mode=block"
 	}
+
+	# Compress text responses; cache hashed files for a year, revalidate everything else
+	encode zstd gzip
+	@hashed path /god-mode/assets/*
+	header @hashed Cache-Control "public, max-age=31536000, immutable"
+	@unhashed not path /god-mode/assets/*
+	header @unhashed Cache-Control "no-cache"
 
 	# SPA fallback: the admin build is served from /god-mode
 	try_files {path} /god-mode/index.html
