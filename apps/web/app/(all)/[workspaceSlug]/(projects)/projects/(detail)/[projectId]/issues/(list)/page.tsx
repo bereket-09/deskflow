@@ -9,13 +9,16 @@ import { observer } from "mobx-react";
 import { useTranslation } from "@plane/i18n";
 // components
 import { PageHead } from "@/components/core/page-title";
+import { SectionsRoot } from "@/components/agile/sections-root";
+import { useWorkItemsView } from "@/components/agile/work-items-view-switch";
 import { ProjectLayoutRoot } from "@/components/issues/issue-layouts/roots/project-layout-root";
 // hooks
 import { useProject } from "@/hooks/store/use-project";
 import type { Route } from "./+types/page";
 
 function ProjectIssuesPage({ params }: Route.ComponentProps) {
-  const { projectId } = params;
+  const { workspaceSlug, projectId } = params;
+  const { view } = useWorkItemsView();
   // i18n
   const { t } = useTranslation();
   // store
@@ -28,9 +31,15 @@ function ProjectIssuesPage({ params }: Route.ComponentProps) {
   return (
     <>
       <PageHead title={pageTitle} />
-      <div className="h-full w-full">
-        <ProjectLayoutRoot />
-      </div>
+      {view === "sections" ? (
+        <div className="h-full w-full overflow-y-auto">
+          <SectionsRoot workspaceSlug={workspaceSlug} projectId={projectId} />
+        </div>
+      ) : (
+        <div className="h-full w-full">
+          <ProjectLayoutRoot />
+        </div>
+      )}
     </>
   );
 }

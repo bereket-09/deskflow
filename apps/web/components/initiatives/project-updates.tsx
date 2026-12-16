@@ -10,6 +10,7 @@ import { Button } from "@makeplane/propel/components/button";
 import { setToast } from "@plane/blocks/toast";
 import { cn } from "@plane/utils";
 import { SelectInput, TextArea, errorText, timeAgo } from "@/components/support/ui";
+import { useConfirm } from "@/hooks/use-confirm";
 import { initiativesService } from "@/services/initiatives.service";
 import type { TProjectHealth } from "@/services/initiatives.service";
 import { HEALTH_LABEL, HealthChip, PersonAvatar } from "./common";
@@ -49,6 +50,7 @@ export function ProjectUpdatesPage({ workspaceSlug, projectId }: { workspaceSlug
   const [health, setHealth] = useState<TProjectHealth>("on_track");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const { confirm, dialog: confirmDialog } = useConfirm();
 
   const refresh = async () => {
     await mutate();
@@ -67,7 +69,11 @@ export function ProjectUpdatesPage({ workspaceSlug, projectId }: { workspaceSlug
     }
   };
   const remove = async (id: string) => {
-    if (!window.confirm("Delete this update?")) return;
+    const ok = await confirm({
+      title: "Delete this update?",
+      content: "The update is removed for everyone. This cannot be undone.",
+    });
+    if (!ok) return;
     try {
       await initiativesService.deleteProjectUpdate(workspaceSlug, projectId, id);
       await refresh();
@@ -78,6 +84,7 @@ export function ProjectUpdatesPage({ workspaceSlug, projectId }: { workspaceSlug
 
   return (
     <div className="h-full overflow-y-auto px-8 py-6">
+      {confirmDialog}
       <h1 className="text-h4-semibold text-primary">Updates</h1>
       <p className="mt-1 text-13 text-tertiary">
         Post how the project is doing. The latest health shows on the projects list.

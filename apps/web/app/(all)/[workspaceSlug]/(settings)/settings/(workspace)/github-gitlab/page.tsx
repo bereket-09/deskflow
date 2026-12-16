@@ -17,6 +17,7 @@ import { SettingsHeading } from "@/components/settings/heading";
 // hooks
 import { useUserPermissions } from "@/hooks/store/user";
 import { useWorkspace } from "@/hooks/store/use-workspace";
+import { useConfirm } from "@/hooks/use-confirm";
 // services
 import { vcsService } from "@/services/vcs.service";
 import type { TVcsConnection, TVcsProvider } from "@/services/vcs.service";
@@ -40,6 +41,7 @@ function GitHubGitLabPage({ params }: Route.ComponentProps) {
   const [error, setError] = useState("");
   // The secret is only returned on create / rotate: keep it on screen until dismissed
   const [fresh, setFresh] = useState<TVcsConnection | null>(null);
+  const { confirm, dialog: confirmDialog } = useConfirm();
 
   const { data, mutate } = useSWR(isAdmin ? ["VCS_CONNECTIONS", workspaceSlug] : null, () =>
     vcsService.list(workspaceSlug)
@@ -68,6 +70,7 @@ function GitHubGitLabPage({ params }: Route.ComponentProps) {
 
   return (
     <SettingsContentWrapper hugging>
+      {confirmDialog}
       <PageHead title={currentWorkspace?.name ? `${currentWorkspace.name} - GitHub / GitLab` : undefined} />
       <SettingsHeading
         title="GitHub / GitLab"
@@ -186,19 +189,27 @@ function GitHubGitLabPage({ params }: Route.ComponentProps) {
                 </button>
                 <button
                   className="mr-2 text-secondary hover:text-primary"
-                  onClick={() =>
-                    window.confirm("Generate a new secret? The old one stops working immediately.") &&
-                    run(async () => setFresh(await vcsService.rotateSecret(workspaceSlug, c.id)))
-                  }
+                  onClick={async () => {
+                    const ok = await confirm({
+                      title: "Generate a new secret?",
+                      content: "The old one stops working immediately.",
+                      variant: "warning",
+                      confirmText: "Generate",
+                    });
+                    if (ok) await run(async () => setFresh(await vcsService.rotateSecret(workspaceSlug, c.id)));
+                  }}
                 >
                   New secret
                 </button>
                 <button
                   className="text-secondary hover:text-danger-primary"
-                  onClick={() =>
-                    window.confirm(`Delete ${c.name}? Its links are removed from work items.`) &&
-                    run(() => vcsService.remove(workspaceSlug, c.id))
-                  }
+                  onClick={async () => {
+                    const ok = await confirm({
+                      title: `Delete ${c.name}?`,
+                      content: "Its links are removed from work items.",
+                    });
+                    if (ok) await run(() => vcsService.remove(workspaceSlug, c.id));
+                  }}
                 >
                   Delete
                 </button>

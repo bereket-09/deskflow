@@ -16,6 +16,8 @@ export interface IPowerKCommandRegistry {
   registerMultiple(commands: TPowerKCommandConfig[]): void;
   /** Swap in a new command set in one action (one notification instead of a clear plus N sets). */
   replaceAll(commands: TPowerKCommandConfig[]): void;
+  /** Fork: the commands' callbacks changed but not the set itself; recompute visibility lazily. */
+  touch(): void;
   // Retrieval
   getCommand(id: string): TPowerKCommandConfig | undefined;
   getAllCommands(): TPowerKCommandConfig[];
@@ -39,6 +41,8 @@ export interface IPowerKCommandRegistry {
 export class PowerKCommandRegistry implements IPowerKCommandRegistry {
   // observables
   commands = new Map<string, TPowerKCommandConfig>();
+  /** Bumped by `touch`; read by the visibility lookups so their caches refresh. */
+  version = 0;
 
   constructor() {
     makeObservable(this, {
@@ -46,10 +50,12 @@ export class PowerKCommandRegistry implements IPowerKCommandRegistry {
       // shallow: command configs hold functions and closures; deep-converting ~80 of them on every
       // re-registration was the main cost of switching the side panel
       commands: observable.shallow,
+      version: observable,
       // actions
       register: action,
       registerMultiple: action,
       replaceAll: action,
+      touch: action,
       clear: action,
     });
   }
@@ -72,6 +78,10 @@ export class PowerKCommandRegistry implements IPowerKCommandRegistry {
     commands.forEach((command) => this.commands.set(command.id, command));
   });
 
+  touch: IPowerKCommandRegistry["touch"] = action(() => {
+    this.version++;
+  });
+
   // ============================================================================
   // Retrieval
   // ============================================================================
@@ -85,9 +95,10 @@ export class PowerKCommandRegistry implements IPowerKCommandRegistry {
       (command) => command.shortcut || command.keySequence || command.modifierShortcut
     );
 
-  getVisibleCommands: IPowerKCommandRegistry["getVisibleCommands"] = computedFn((ctx) =>
-    Array.from(this.commands.values()).filter((command) => this.isCommandVisible(command, ctx))
-  );
+  getVisibleCommands: IPowerKCommandRegistry["getVisibleCommands"] = computedFn((ctx) => {
+    void this.version; // callbacks read render-time values; `touch` refreshes this cache
+    return Array.from(this.commands.values()).filter((command) => this.isCommandVisible(command, ctx));
+  });
 
   getCommandsByGroup: IPowerKCommandRegistry["getCommandsByGroup"] = computedFn((group, ctx) =>
     this.getVisibleCommands(ctx).filter((command) => command.group === group)

@@ -20,6 +20,7 @@ import { Header } from "@plane/blocks/layout";
 import { BreadcrumbLink } from "@/components/common/breadcrumb-link";
 import { CountChip } from "@/components/common/count-chip";
 // constants
+import { WorkItemsViewSwitch, useWorkItemsView } from "@/components/agile/work-items-view-switch";
 import { HeaderFilters } from "@/components/issues/filters";
 // helpers
 // hooks
@@ -48,6 +49,7 @@ export const IssuesHeader = observer(function IssuesHeader() {
   const { toggleCreateIssueModal } = useCommandPalette();
   const { allowPermissions } = useUserPermissions();
   const { isMobile } = usePlatformOS();
+  const { view } = useWorkItemsView();
 
   const SPACE_APP_URL =
     (SPACE_BASE_URL.trim() === "" && typeof window !== "undefined" ? window.location.origin : SPACE_BASE_URL) +
@@ -109,14 +111,17 @@ export const IssuesHeader = observer(function IssuesHeader() {
         )}
       </Header.LeftItem>
       <Header.RightItem>
-        <div className="hidden gap-2 md:flex">
-          <HeaderFilters
-            projectId={projectId}
-            currentProjectDetails={currentProjectDetails}
-            workspaceSlug={workspaceSlug}
-            canUserCreateIssue={canUserCreateIssue}
-          />
-        </div>
+        <WorkItemsViewSwitch className="hidden md:flex" />
+        {view === "sprints" && (
+          <div className="hidden gap-2 md:flex">
+            <HeaderFilters
+              projectId={projectId}
+              currentProjectDetails={currentProjectDetails}
+              workspaceSlug={workspaceSlug}
+              canUserCreateIssue={canUserCreateIssue}
+            />
+          </div>
+        )}
         {canUserCreateIssue && (
           <Button
             variant="primary"

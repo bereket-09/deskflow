@@ -310,7 +310,7 @@ export const BacklogRoot = observer(function BacklogRoot({ workspaceSlug, projec
           <div className="flex items-center justify-between gap-3">
             <BacklogFilterBar workspaceSlug={workspaceSlug} projectId={projectId} filters={quick} onChange={setQuick} />
             <a
-              href={`/${workspaceSlug}/projects/${projectId}/sections`}
+              href={`/${workspaceSlug}/projects/${projectId}/issues/?view=sections`}
               className="text-body-xs-medium text-accent-primary hover:underline"
             >
               Custom sections

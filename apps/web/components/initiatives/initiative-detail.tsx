@@ -15,6 +15,7 @@ import { StatusLozenge } from "@/components/common/status-lozenge";
 import { Modal, TextInput, errorText } from "@/components/support/ui";
 import { useProject } from "@/hooks/store/use-project";
 import { useUserPermissions } from "@/hooks/store/user";
+import { useConfirm } from "@/hooks/use-confirm";
 import { initiativesService } from "@/services/initiatives.service";
 import { InitiativeModal } from "./initiative-modal";
 import { InitiativeStatus, PersonAvatar, ProgressBar, fmtDate } from "./common";
@@ -110,6 +111,7 @@ export const InitiativeDetailPage = observer(function InitiativeDetailPage({
   );
   const [picker, setPicker] = useState<Picker>(null);
   const [editing, setEditing] = useState(false);
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const { data, error, mutate } = useSWR(
     ["initiative", workspaceSlug, initiativeId],
     () => initiativesService.detail(workspaceSlug, initiativeId),
@@ -128,7 +130,11 @@ export const InitiativeDetailPage = observer(function InitiativeDetailPage({
     }
   };
   const remove = async () => {
-    if (!window.confirm(`Delete the initiative "${data.name}"? Linked epics and projects are not affected.`)) return;
+    const ok = await confirm({
+      title: `Delete the initiative "${data.name}"?`,
+      content: "Linked epics and projects are not affected.",
+    });
+    if (!ok) return;
     await run(async () => {
       await initiativesService.remove(workspaceSlug, initiativeId);
       navigate(`/${workspaceSlug}/initiatives/`);
@@ -137,6 +143,7 @@ export const InitiativeDetailPage = observer(function InitiativeDetailPage({
 
   return (
     <div className="h-full overflow-y-auto px-8 py-6">
+      {confirmDialog}
       <Link to={`/${workspaceSlug}/initiatives/`} className="text-12 text-tertiary hover:text-secondary">
         ← Initiatives
       </Link>

@@ -13,9 +13,11 @@ import {
 } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
 import { setToast } from "@plane/blocks/toast";
 import { PriorityIcon } from "@plane/blocks/icons";
+import { EIssuesStoreType } from "@plane/types";
 import { cn } from "@plane/utils";
 import useSWR from "swr";
 import { StatusLozenge } from "@/components/common/status-lozenge";
+import { IssuePeekOverview } from "@/components/issues/peek-overview";
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { agileService } from "@/services/agile.service";
 import type { TBacklogItem, TListSection, TSectionsPayload } from "@/services/agile.service";
@@ -244,8 +246,15 @@ export function SectionsRoot({ workspaceSlug, projectId }: { workspaceSlug: stri
       revalidateOnFocus: false,
     }
   );
-  const { setPeekIssue } = useIssueDetail();
+  const { peekIssue, setPeekIssue } = useIssueDetail();
   const [name, setName] = useState("");
+  // refresh statuses and titles after the side panel closes (edits there change them)
+  const peekOpen = Boolean(peekIssue);
+  const wasPeekOpen = useRef(false);
+  useEffect(() => {
+    if (wasPeekOpen.current && !peekOpen) void mutate();
+    wasPeekOpen.current = peekOpen;
+  }, [peekOpen, mutate]);
   const canEdit = true; // the API rejects guests and non-members; the UI is only reachable by members
   const open = useCallback(
     (id: string) => setPeekIssue({ workspaceSlug, projectId, issueId: id }),
@@ -423,6 +432,7 @@ export function SectionsRoot({ workspaceSlug, projectId }: { workspaceSlug: stri
           </button>
         </div>
       )}
+      <IssuePeekOverview storeType={EIssuesStoreType.PROJECT} />
     </div>
   );
 }
